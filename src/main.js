@@ -1,11 +1,15 @@
-import { selectImages } from "./library.js";
 import { locales, translate, translateDocument } from "./i18n.js";
+import { createGallery } from "./components/gallery.js";
+import { createWorkspace } from "./components/workspace.js";
+import { createReviewResults } from "./components/review-results.js";
 
 const { invoke } = window.__TAURI__.core;
 const $ = (selector) => document.querySelector(selector);
 const state = { images: [], filtered: [], shown: 0, results: [], folder: null, prompts: [], history: [], runId: null, runFolder: null, runSize: null, runDraft: null, current: null, rendering: 0, generating: false, reviewing: 0, autoReviewing: false, page: "library", language: "en", theme: "light", review_mode: "manual", notice: null, keyStatus: { key: "checkingStorage", values: {} }, imageError: null };
-const PAGE_SIZE = 48;
 const t = (key, values) => translate(state.language, key, values);
+const { filterImages, renderLibraryText, showMore } = createGallery({ document, state, t, number, invoke, openImage });
+const { renderPrompts, renderHistory } = createWorkspace({ document, state, t, number, openImage });
+const { renderResults } = createReviewResults({ document, state, t, number, reviewResult, useSuggestedPrompt });
 
 function notice(key, error = false, values = {}) {
   state.notice = { key, error, values };
@@ -81,136 +85,8 @@ async function loadWorkspace() {
   renderHistory();
 }
 
-function renderPrompts() {
-  const selected = $("#saved-prompts").value;
-  $("#saved-prompts").replaceChildren();
-  const initial = document.createElement("option");
-  initial.value = "";
-  initial.textContent = t("newPrompt");
-  $("#saved-prompts").append(initial);
-  for (const prompt of state.prompts) {
-    const option = document.createElement("option");
-    option.value = prompt.id;
-    option.textContent = `${prompt.in_folder ? "" : `${t("sharedPrompt")}: `}${prompt.body.slice(0, 100)}`;
-    $("#saved-prompts").append(option);
-  }
-  $("#saved-prompts").value = state.prompts.some((prompt) => prompt.id === selected) ? selected : "";
-  const current = state.prompts.find((prompt) => prompt.id === $("#saved-prompts").value);
-  $("#attach-prompt").hidden = !current || current.in_folder;
-}
-
-function renderHistory() {
-  const container = $("#run-history");
-  container.replaceChildren();
-  if (!state.history.length) {
-    const empty = document.createElement("p");
-    empty.className = "help";
-    empty.textContent = t("historyEmpty");
-    container.append(empty);
-    return;
-  }
-  for (const run of state.history) {
-    const entry = document.createElement("article");
-    entry.className = "history-entry";
-    const heading = document.createElement("strong");
-    const status = { started: "historyStarted", ready: "historyReady", failed: "historyFailed" }[run.status];
-    heading.textContent = `${new Date(run.created_at).toLocaleString(state.language)} · ${t(status)}`;
-    const prompt = document.createElement("pre");
-    prompt.textContent = run.prompt;
-    entry.append(heading, prompt);
-    if (run.error) {
-      const error = document.createElement("p");
-      error.className = "detail-error";
-      error.textContent = run.error;
-      entry.append(error);
-    }
-    const assets = document.createElement("div");
-    assets.className = "history-images";
-    for (const saved of run.images) {
-      const button = document.createElement("button");
-      button.type = "button";
-      button.className = "secondary";
-      button.textContent = saved.path.split(/[\\/]/).pop();
-      button.title = saved.path;
-      const image = state.images.find((item) => item.id === saved.image_id && item.path === saved.path);
-      if (image) button.addEventListener("click", () => openImage(image));
-      else { button.disabled = true; button.title = t("historyMissing", { path: saved.path }); }
-      assets.append(button);
-    }
-    if (!run.images.length) assets.textContent = t("historyNoImages");
-    entry.append(assets);
-    for (const review of run.reviews) {
-      const section = document.createElement("div");
-      section.className = "review-feedback";
-      const title = document.createElement("h3");
-      title.textContent = t("reviewForImage", { count: number(review.result_index + 1) });
-      const feedback = document.createElement("p");
-      feedback.textContent = review.feedback;
-      const revisedTitle = document.createElement("h3");
-      revisedTitle.textContent = t("suggestedPrompt");
-      const revised = document.createElement("p");
-      revised.textContent = review.revised_prompt;
-      section.append(title, feedback, revisedTitle, revised);
-      entry.append(section);
-    }
-    container.append(entry);
-  }
-}
-
-function filterImages() {
-  const sort = $("#sort").value;
-  state.filtered = selectImages(state.images, $("#search").value, $("#favorites-only").checked, sort);
-  $("#gallery").replaceChildren();
-  state.shown = 0;
-  state.rendering++;
-  renderLibraryText();
-  showMore();
-}
-
 function number(value) {
   return new Intl.NumberFormat(state.language).format(value);
-}
-
-function renderLibraryText() {
-  const count = state.filtered.length;
-  $("#library-count").textContent = t(count === 1 ? "imageCountOne" : "imageCountMany", { count: number(count) }) + ($("#sort").value === "name" ? "" : t("noDateSuffix"));
-  $("#empty").hidden = state.filtered.length > 0;
-  $("#empty h2").textContent = t(state.folder ? "noImages" : "emptyTitle");
-  $("#empty p").textContent = t(state.folder ? "noImagesHelp" : "emptyDesc");
-  $("#folder-name").textContent = state.folder || t("folderNone");
-  document.querySelectorAll(".card-tags[data-empty='true']").forEach((element) => { element.textContent = t("addTags"); });
-}
-
-async function showMore() {
-  const render = state.rendering;
-  const next = state.filtered.slice(state.shown, state.shown + PAGE_SIZE);
-  state.shown += next.length;
-  $("#more").hidden = state.shown >= state.filtered.length;
-  for (const image of next) {
-    if (render !== state.rendering) return;
-    const button = document.createElement("button");
-    button.className = "image-card";
-    button.type = "button";
-    const preview = document.createElement("img");
-    preview.alt = "";
-    preview.loading = "lazy";
-    const title = document.createElement("span");
-    title.className = "card-title";
-    title.textContent = `${image.favorite ? "★ " : ""}${image.name}`;
-    const tags = document.createElement("span");
-    tags.className = "card-tags";
-    tags.dataset.empty = String(image.tags.length === 0);
-    tags.textContent = image.tags.join(" · ") || t("addTags");
-    button.append(preview, title, tags);
-    button.addEventListener("click", () => openImage(image));
-    $("#gallery").append(button);
-    try {
-      preview.src = await invoke("thumbnail_data", { path: image.path });
-    } catch (error) {
-      preview.dataset.error = String(error);
-      preview.alt = t("previewError", { detail: preview.dataset.error });
-    }
-  }
 }
 
 async function openImage(image) {
@@ -243,74 +119,6 @@ function renderCreatedDate() {
   $("#image-created").textContent = state.current.created === null
     ? t("creationUnknown")
     : t("createdAt", { date: new Date(state.current.created).toLocaleString(state.language) });
-}
-
-function renderResults(reset = false) {
-  const choices = new Map([...$("#results").querySelectorAll('input[type="checkbox"]')].map((input) => [Number(input.value), input.checked]));
-  $("#results").replaceChildren();
-  $("#review-count").textContent = state.results.length ? String(state.results.length) : "";
-  $("#results-empty").hidden = state.results.length > 0;
-  $("#save-selected").hidden = !state.results.some((result) => !result.saved);
-  state.results.forEach((result, index) => {
-    const card = document.createElement("article");
-    card.className = "result-card";
-    const img = document.createElement("img");
-    img.src = `data:image/png;base64,${result.data}`;
-    img.alt = t("generatedAlt", { count: number(index + 1) });
-    const choice = document.createElement("span");
-    choice.dataset.resultIndex = String(index);
-    const checkbox = document.createElement("input");
-    checkbox.type = "checkbox";
-    checkbox.checked = !result.saved && (reset || (choices.get(index) ?? true));
-    checkbox.disabled = result.saved;
-    checkbox.value = String(index);
-    choice.append(checkbox, document.createTextNode(` ${t("keepImage", { count: number(index + 1) })}`));
-    const label = document.createElement("label");
-    label.append(img, choice);
-    const actions = document.createElement("div");
-    actions.className = "review-actions";
-    const reviewButton = document.createElement("button");
-    reviewButton.type = "button";
-    reviewButton.className = "secondary";
-    reviewButton.disabled = result.reviewing || state.autoReviewing;
-    reviewButton.textContent = t(result.reviewing ? "reviewingImage" : result.review ? "reviewAgain" : "reviewWithAi");
-    reviewButton.addEventListener("click", () => reviewResult(index, true));
-    actions.append(reviewButton);
-    card.append(label, actions);
-    const feedback = document.createElement("div");
-    feedback.className = "review-feedback";
-    feedback.setAttribute("aria-live", "polite");
-    if (result.error) {
-      const error = document.createElement("p");
-      error.className = "detail-error";
-      error.textContent = t("errorPrefix", { detail: result.error });
-      feedback.append(error);
-    }
-    if (result.review?.save_error) {
-      const error = document.createElement("p");
-      error.className = "detail-error";
-      error.textContent = t("reviewNotSaved", { detail: result.review.save_error });
-      feedback.append(error);
-    }
-    if (result.review) {
-      const heading = document.createElement("h3");
-      heading.textContent = t("aiFeedback");
-      const message = document.createElement("p");
-      message.textContent = result.review.feedback;
-      const suggested = document.createElement("h3");
-      suggested.textContent = t("suggestedPrompt");
-      const prompt = document.createElement("p");
-      prompt.textContent = result.review.revised_prompt;
-      const use = document.createElement("button");
-      use.type = "button";
-      use.className = "secondary";
-      use.textContent = t("useSuggestedPrompt");
-      use.addEventListener("click", () => useSuggestedPrompt(result.review.revised_prompt));
-      feedback.append(heading, message, suggested, prompt, use);
-    }
-    card.append(feedback);
-    $("#results").append(card);
-  });
 }
 
 function useSuggestedPrompt(prompt) {
