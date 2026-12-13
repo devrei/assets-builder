@@ -18,7 +18,9 @@ use walkdir::WalkDir;
 
 const KEY_SERVICE: &str = "io.github.devrei.assetsbuilder";
 const MAX_IMAGE_BYTES: u64 = 20 * 1024 * 1024;
-const TAG_MODEL: &str = "lfm3-omni:2b";
+const MAX_FREEFORM_CHARS: usize = 500;
+const TAG_MODEL: &str = "lfm3-omni";
+const ROBOFLOW_TAG_MODEL: &str = "qwen3_5-2b";
 
 #[derive(Clone, Default, Serialize, Deserialize)]
 #[serde(default)]
@@ -48,6 +50,8 @@ struct Settings {
     palette: String,
     review_mode: String,
     openai_enabled: String,
+    ollama_model: String,
+    roboflow_model: String,
 }
 
 #[derive(Serialize)]
@@ -68,6 +72,10 @@ struct ScannedImage {
 
 fn key_entry() -> Result<keyring::Entry, String> {
     keyring::Entry::new(KEY_SERVICE, "openai-api-key").map_err(|e| e.to_string())
+}
+
+fn roboflow_key_entry() -> Result<keyring::Entry, String> {
+    keyring::Entry::new(KEY_SERVICE, "roboflow-api-key").map_err(|e| e.to_string())
 }
 
 fn has_key() -> Result<bool, String> {
@@ -97,6 +105,9 @@ fn load_settings(db: &Connection) -> Result<Settings, String> {
         review_mode: storage::get_setting(db, "review_mode")?.unwrap_or_else(|| "manual".into()),
         openai_enabled: storage::get_setting(db, "openai_enabled")?
             .unwrap_or_else(|| "false".into()),
+        ollama_model: storage::get_setting(db, "ollama_model")?.unwrap_or_else(|| TAG_MODEL.into()),
+        roboflow_model: storage::get_setting(db, "roboflow_model")?
+            .unwrap_or_else(|| ROBOFLOW_TAG_MODEL.into()),
     })
 }
 
@@ -110,18 +121,49 @@ fn save_preference(state: State<'_, AppState>, key: String, value: String) -> Re
 }
 
 fn store_preference(db: &Connection, key: &str, value: &str) -> Result<(), String> {
+    let value = if matches!(key, "ollama_model" | "roboflow_model") {
+        value.trim()
+    } else {
+        value
+    };
+    if matches!(key, "ollama_model" | "roboflow_model") && !valid_model_name(value) {
+        return Err(
+            "Enter a model name of up to 255 characters without control characters.".into(),
+        );
+    }
     let valid = match key {
         "language" => ["en", "es-MX", "tl", "ko", "hi", "zh-CN", "ja"].contains(&value),
         "theme" => ["light", "dark"].contains(&value),
         "palette" => ["sage", "neutral", "slate"].contains(&value),
         "review_mode" => ["manual", "automatic"].contains(&value),
         "openai_enabled" => ["true", "false"].contains(&value),
+        "ollama_model" | "roboflow_model" => true,
         _ => false,
     };
     if !valid {
         return Err("Invalid preference.".into());
     }
     storage::set_setting(db, key, value)
+}
+
+fn valid_model_name(value: &str) -> bool {
+    !value.is_empty() && value.chars().count() <= 255 && !value.chars().any(char::is_control)
+}
+
+fn tag_model(db: &Connection, key: &str, default: &str) -> Result<String, String> {
+    let model = storage::get_setting(db, key)?.unwrap_or_else(|| default.into());
+    if !valid_model_name(&model) || model.trim() != model {
+        return Err("Invalid model name. Set a valid model name in Settings.".into());
+    }
+    Ok(model)
+}
+
+fn confirmed_roboflow_model(db: &Connection, expected: &str) -> Result<String, String> {
+    let model = tag_model(db, "roboflow_model", ROBOFLOW_TAG_MODEL)?;
+    if model != expected {
+        return Err("The Roboflow model changed. Restart the app, then review and confirm the upload again.".into());
+    }
+    Ok(model)
 }
 
 #[tauri::command]
@@ -131,14 +173,19 @@ fn key_status() -> Result<bool, String> {
 
 #[tauri::command]
 fn save_style(state: State<'_, AppState>, style: String) -> Result<(), String> {
-    if style.chars().count() > 4000 {
-        return Err("The style guide must be 4,000 characters or fewer.".into());
-    }
+    validate_style(&style)?;
     let db = state
         .db
         .lock()
         .map_err(|_| "Library database is unavailable")?;
     storage::set_setting(&db, "style_guide", &style)
+}
+
+fn validate_style(style: &str) -> Result<(), String> {
+    if style.chars().count() > MAX_FREEFORM_CHARS {
+        return Err("The style guide must be 500 characters or fewer. Edit it in Settings.".into());
+    }
+    Ok(())
 }
 
 #[tauri::command]
@@ -157,6 +204,25 @@ fn remove_key() -> Result<(), String> {
     match key_entry()?.delete_credential() {
         Ok(()) | Err(keyring::Error::NoEntry) => Ok(()),
         Err(e) => Err(format!("Could not remove API key: {e}")),
+    }
+}
+
+#[tauri::command]
+fn save_roboflow_key(key: String) -> Result<(), String> {
+    let key = key.trim();
+    if key.is_empty() || key.len() > 512 || key.contains(['\n', '\r']) {
+        return Err("Enter a valid API key.".into());
+    }
+    roboflow_key_entry()?
+        .set_password(key)
+        .map_err(|e| format!("Could not save Roboflow API key: {e}"))
+}
+
+#[tauri::command]
+fn remove_roboflow_key() -> Result<(), String> {
+    match roboflow_key_entry()?.delete_credential() {
+        Ok(()) | Err(keyring::Error::NoEntry) => Ok(()),
+        Err(e) => Err(format!("Could not remove Roboflow API key: {e}")),
     }
 }
 
@@ -313,8 +379,13 @@ async fn image_data(state: State<'_, AppState>, path: String) -> Result<String, 
 }
 
 #[derive(Deserialize)]
-struct OllamaResponse {
+struct TagModelResponse {
     response: String,
+}
+
+#[derive(Deserialize)]
+struct RoboflowResponse {
+    response: serde_json::Value,
 }
 
 #[derive(Deserialize)]
@@ -323,16 +394,16 @@ struct SuggestedTags {
 }
 
 fn parse_suggested_tags(content: &str) -> Result<Vec<String>, String> {
-    let response: SuggestedTags = serde_json::from_str(content)
-        .map_err(|e| format!("Ollama returned invalid tag suggestions: {e}"))?;
+    let response: SuggestedTags =
+        serde_json::from_str(content).map_err(|e| format!("Invalid tag suggestions: {e}"))?;
     if response.tags.is_empty() || response.tags.len() > 30 {
-        return Err("Ollama returned an invalid number of tag suggestions.".into());
+        return Err("The model returned an invalid number of tag suggestions.".into());
     }
     let mut tags = Vec::new();
     for tag in response.tags {
         let tag = tag.trim();
         if tag.is_empty() || tag.chars().count() > 60 || tag.contains(',') {
-            return Err("Ollama returned an invalid tag suggestion.".into());
+            return Err("The model returned an invalid tag suggestion.".into());
         }
         if !tags
             .iter()
@@ -347,7 +418,31 @@ fn parse_suggested_tags(content: &str) -> Result<Vec<String>, String> {
 #[tauri::command]
 async fn suggest_tags(state: State<'_, AppState>, path: String) -> Result<Vec<String>, String> {
     let path = permitted_image(&state, &path)?;
-    let bytes = tauri::async_runtime::spawn_blocking(move || {
+    let model = {
+        let db = state
+            .db
+            .lock()
+            .map_err(|_| "Library database is unavailable")?;
+        tag_model(&db, "ollama_model", TAG_MODEL)?
+    };
+    let bytes = prepare_tag_image(path).await?;
+    let client = reqwest::Client::builder()
+        .no_proxy()
+        .redirect(reqwest::redirect::Policy::none())
+        .timeout(std::time::Duration::from_secs(300))
+        .build()
+        .map_err(|e| format!("Could not start Ollama request: {e}"))?;
+    request_tag_suggestions(
+        &client,
+        "http://127.0.0.1:11434/api/generate",
+        &model,
+        &bytes,
+    )
+    .await
+}
+
+async fn prepare_tag_image(path: PathBuf) -> Result<Vec<u8>, String> {
+    tauri::async_runtime::spawn_blocking(move || {
         let metadata = fs::metadata(&path).map_err(|e| format!("Could not read image: {e}"))?;
         if metadata.len() > MAX_IMAGE_BYTES {
             return Err("Image exceeds the 20 MB preview limit.".to_string());
@@ -367,23 +462,199 @@ async fn suggest_tags(state: State<'_, AppState>, path: String) -> Result<Vec<St
         Ok(output.into_inner())
     })
     .await
-    .map_err(|e| format!("Could not prepare image: {e}"))??;
+    .map_err(|e| format!("Could not prepare image: {e}"))?
+}
+
+#[tauri::command]
+async fn suggest_tags_roboflow(
+    state: State<'_, AppState>,
+    path: String,
+    expected_model: String,
+) -> Result<Vec<String>, String> {
+    let path = permitted_image(&state, &path)?;
+    let model = {
+        let db = state
+            .db
+            .lock()
+            .map_err(|_| "Library database is unavailable")?;
+        confirmed_roboflow_model(&db, &expected_model)?
+    };
+    let key = roboflow_key_entry()?.get_password().map_err(|e| match e {
+        keyring::Error::NoEntry => "Add your Roboflow API key in Settings first.".into(),
+        _ => format!("Could not access the system credential store: {e}"),
+    })?;
+    let bytes = prepare_tag_image(path).await?;
     let client = reqwest::Client::builder()
-        .no_proxy()
         .redirect(reqwest::redirect::Policy::none())
-        .timeout(std::time::Duration::from_secs(300))
+        .timeout(std::time::Duration::from_secs(60))
         .build()
-        .map_err(|e| format!("Could not start Ollama request: {e}"))?;
-    let response = client.post("http://127.0.0.1:11434/api/generate")
+        .map_err(|e| format!("Could not start Roboflow request: {e}"))?;
+    request_roboflow_tags(
+        &client,
+        "https://serverless.roboflow.com/infer/lmm",
+        &key,
+        &model,
+        &bytes,
+    )
+    .await
+}
+
+async fn request_roboflow_tags(
+    client: &reqwest::Client,
+    endpoint: &str,
+    key: &str,
+    model: &str,
+    bytes: &[u8],
+) -> Result<Vec<String>, String> {
+    let image = STANDARD.encode(bytes);
+    let mut response = client.post(endpoint)
+        .bearer_auth(key)
         .json(&serde_json::json!({
-            "model": TAG_MODEL,
+            "id": Uuid::new_v4().to_string(),
+            "model_id": model,
+            "image": { "type": "base64", "value": image },
+            "disable_model_monitoring": true,
+            "prompt": "Describe this image with exactly five short English search tags. Return only one JSON object in this form: {\"tags\":[\"tag one\",\"tag two\",\"tag three\",\"tag four\",\"tag five\"]}. Replace the example tags with visible details. Do not add more tags, Markdown, or an explanation. Do not guess details you cannot see.",
+            "max_new_tokens": 256
+        }))
+        .send().await.map_err(|e| format!("Roboflow request failed: {}", e.without_url()))?;
+    let status = response.status();
+    if !status.is_success() {
+        let is_text = response
+            .headers()
+            .get(reqwest::header::CONTENT_TYPE)
+            .and_then(|value| value.to_str().ok())
+            .is_some_and(|value| value.starts_with("text/plain"));
+        let mut body = Vec::new();
+        while let Some(chunk) = response.chunk().await.map_err(|e| {
+            format!(
+                "Roboflow returned {status}; could not read error: {}",
+                e.without_url()
+            )
+        })? {
+            if body.len() + chunk.len() > 16 * 1024 {
+                return Err(format!(
+                    "Roboflow returned {status}; error details were too large to display."
+                ));
+            }
+            body.extend_from_slice(&chunk);
+        }
+        let detail = roboflow_error_detail(&body, is_text, key, &image)
+            .unwrap_or_else(|| "No readable error details provided.".into());
+        return Err(format!("Roboflow returned {status}: {detail}"));
+    }
+    let result: RoboflowResponse = response
+        .json()
+        .await
+        .map_err(|e| format!("Could not read Roboflow response: {e}"))?;
+    parse_roboflow_tags(&result.response).map_err(|error| {
+        let detail = result
+            .response
+            .as_str()
+            .map(|content| safe_roboflow_text(content, key, &image))
+            .filter(|content| !content.is_empty());
+        match detail {
+            Some(detail) => format!("{error} Model response (truncated): {detail}"),
+            None => error,
+        }
+    })
+}
+
+fn safe_roboflow_text(text: &str, key: &str, image: &str) -> String {
+    let text = text
+        .replace(image, "[image redacted]")
+        .replace(key, "[redacted]");
+    let text = text
+        .split_inclusive(|c: char| !c.is_ascii_alphanumeric() && !"+/=_-".contains(c))
+        .map(|part| {
+            if part
+                .trim_end_matches(|c: char| !c.is_ascii_alphanumeric() && !"+/=_-".contains(c))
+                .len()
+                > 128
+            {
+                "[long value redacted] "
+            } else {
+                part
+            }
+        })
+        .collect::<String>();
+    text.chars()
+        .filter(|c| !c.is_control())
+        .take(600)
+        .collect::<String>()
+        .trim()
+        .to_string()
+}
+
+fn roboflow_error_detail(body: &[u8], is_text: bool, key: &str, image: &str) -> Option<String> {
+    let value = serde_json::from_slice::<serde_json::Value>(body).ok();
+    let text = if let Some(value) = &value {
+        ["detail", "message", "error"].iter().find_map(|field| {
+            let item = value.get(*field)?;
+            item.as_str()
+                .or_else(|| item.get("message").and_then(|message| message.as_str()))
+        })
+    } else if is_text {
+        std::str::from_utf8(body).ok()
+    } else {
+        None
+    }?;
+    let text = safe_roboflow_text(text, key, image);
+    (!text.is_empty()).then_some(text)
+}
+
+fn parse_roboflow_tags(response: &serde_json::Value) -> Result<Vec<String>, String> {
+    match response {
+        serde_json::Value::String(content) => {
+            let content = content.trim();
+            let content = content
+                .strip_prefix("```json")
+                .or_else(|| content.strip_prefix("```"))
+                .and_then(|text| text.strip_suffix("```"))
+                .map(str::trim)
+                .unwrap_or(content);
+            let start = content
+                .find(['{', '['])
+                .ok_or("Roboflow did not return JSON tag suggestions.")?;
+            let value = serde_json::Deserializer::from_str(&content[start..])
+                .into_iter::<serde_json::Value>()
+                .next()
+                .ok_or("Roboflow did not return JSON tag suggestions.")?
+                .map_err(|e| format!("Invalid tag suggestions: {e}"))?;
+            parse_roboflow_tags(&value)
+        }
+        serde_json::Value::Object(_) => parse_suggested_tags(&response.to_string()),
+        serde_json::Value::Array(items) => {
+            let tags = items
+                .iter()
+                .map(|item| {
+                    item.as_str()
+                        .or_else(|| item.get("tag").and_then(serde_json::Value::as_str))
+                })
+                .collect::<Option<Vec<_>>>()
+                .ok_or("Roboflow returned invalid tag suggestions.")?;
+            parse_suggested_tags(&serde_json::json!({ "tags": tags }).to_string())
+        }
+        _ => Err("Roboflow returned invalid tag suggestions.".into()),
+    }
+}
+
+async fn request_tag_suggestions(
+    client: &reqwest::Client,
+    endpoint: &str,
+    model: &str,
+    bytes: &[u8],
+) -> Result<Vec<String>, String> {
+    let response = client.post(endpoint)
+        .json(&serde_json::json!({
+            "model": model,
             "prompt": "Identify the visible subject and useful visual attributes in this image. Return only a JSON object with a tags array of 3 to 8 short, lowercase English search tags. Be specific where clear; do not guess details you cannot see.",
             "images": [STANDARD.encode(bytes)],
             "stream": false,
             "format": "json",
             "options": { "temperature": 0.2, "num_predict": 256 }
         }))
-        .send().await.map_err(|e| format!("Could not reach local Ollama. Start Ollama and install {TAG_MODEL}: {e}"))?;
+        .send().await.map_err(|e| format!("Could not reach local Ollama. Start Ollama and install {model}: {e}"))?;
     let status = response.status();
     if !status.is_success() {
         let body: serde_json::Value = response
@@ -395,7 +666,7 @@ async fn suggest_tags(state: State<'_, AppState>, path: String) -> Result<Vec<St
             .unwrap_or("No error details provided.");
         return Err(format!("Ollama returned {status}: {message}"));
     }
-    let result: OllamaResponse = response
+    let result: TagModelResponse = response
         .json()
         .await
         .map_err(|e| format!("Could not read Ollama response: {e}"))?;
@@ -538,6 +809,7 @@ async fn generate(
         }
         storage::get_setting(&db, "style_guide")?.unwrap_or_default()
     };
+    validate_style(&style)?;
     let full_prompt = compose_prompt(&prompt, &filename_hint, width, height, &style);
     let id = {
         let db = state
@@ -649,7 +921,7 @@ async fn review_generated_image(
     data: String,
     base_prompt: String,
 ) -> Result<ReviewOutcome, String> {
-    if base_prompt.trim().is_empty() || base_prompt.chars().count() > 20_000 {
+    if base_prompt.trim().is_empty() || base_prompt.chars().count() > MAX_FREEFORM_CHARS {
         return Err("The original prompt is unavailable or too long.".into());
     }
     if data.len() > (MAX_IMAGE_BYTES as usize + 2) / 3 * 4 {
@@ -1144,11 +1416,239 @@ mod tests {
     }
 
     #[test]
+    fn tag_request_sends_image_to_ollama_and_parses_suggestions() {
+        use std::io::{BufRead, BufReader, Read, Write};
+        use std::net::TcpListener;
+
+        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+        let address = listener.local_addr().unwrap();
+        let server = std::thread::spawn(move || {
+            let (mut stream, _) = listener.accept().unwrap();
+            stream
+                .set_read_timeout(Some(std::time::Duration::from_secs(5)))
+                .unwrap();
+            let mut reader = BufReader::new(&mut stream);
+            let mut line = String::new();
+            reader.read_line(&mut line).unwrap();
+            assert!(line.starts_with("POST /api/generate "));
+            let mut length = 0;
+            loop {
+                line.clear();
+                reader.read_line(&mut line).unwrap();
+                if line == "\r\n" {
+                    break;
+                }
+                if let Some((name, value)) = line.split_once(':') {
+                    if name.eq_ignore_ascii_case("content-length") {
+                        length = value.trim().parse::<usize>().unwrap();
+                    }
+                }
+            }
+            let mut body = vec![0; length];
+            reader.read_exact(&mut body).unwrap();
+            let request: serde_json::Value = serde_json::from_slice(&body).unwrap();
+            assert_eq!(request["model"], "custom/vision:latest");
+            assert_eq!(request["images"][0], STANDARD.encode(b"image bytes"));
+            assert_eq!(request["format"], "json");
+            let body = r#"{"response":"{\"tags\":[\"apple\",\"red\"]}"}"#;
+            write!(stream, "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{}", body.len(), body).unwrap();
+        });
+        let client = reqwest::Client::builder().no_proxy().build().unwrap();
+        let tags = tauri::async_runtime::block_on(request_tag_suggestions(
+            &client,
+            &format!("http://{address}/api/generate"),
+            "custom/vision:latest",
+            b"image bytes",
+        ))
+        .unwrap();
+        server.join().unwrap();
+        assert_eq!(tags, ["apple", "red"]);
+    }
+
+    #[test]
+    fn roboflow_tag_request_sends_only_image_and_parses_tags() {
+        use std::io::{BufRead, BufReader, Read, Write};
+        use std::net::TcpListener;
+
+        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+        let address = listener.local_addr().unwrap();
+        let server = std::thread::spawn(move || {
+            let (mut stream, _) = listener.accept().unwrap();
+            stream
+                .set_read_timeout(Some(std::time::Duration::from_secs(5)))
+                .unwrap();
+            let mut reader = BufReader::new(&mut stream);
+            let mut line = String::new();
+            reader.read_line(&mut line).unwrap();
+            assert!(line.starts_with("POST /infer/lmm "));
+            let mut length = 0;
+            let mut authorized = false;
+            loop {
+                line.clear();
+                reader.read_line(&mut line).unwrap();
+                if line == "\r\n" {
+                    break;
+                }
+                if let Some((name, value)) = line.split_once(':') {
+                    if name.eq_ignore_ascii_case("content-length") {
+                        length = value.trim().parse::<usize>().unwrap();
+                    }
+                    if name.eq_ignore_ascii_case("authorization") {
+                        authorized = value.trim() == "Bearer test-key";
+                    }
+                }
+            }
+            assert!(authorized);
+            let mut body = vec![0; length];
+            reader.read_exact(&mut body).unwrap();
+            let request: serde_json::Value = serde_json::from_slice(&body).unwrap();
+            assert_eq!(request["model_id"], "custom-vision-model");
+            assert_eq!(request["image"]["value"], STANDARD.encode(b"image bytes"));
+            assert_eq!(request["disable_model_monitoring"], true);
+            assert!(request.get("api_key").is_none());
+            assert!(request.get("filename").is_none());
+            let body = r#"{"response":"```json\n{\"tags\":[\"apple\",\"red\"]}\n```"}"#;
+            write!(stream, "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{}", body.len(), body).unwrap();
+        });
+        let client = reqwest::Client::builder().no_proxy().build().unwrap();
+        let tags = tauri::async_runtime::block_on(request_roboflow_tags(
+            &client,
+            &format!("http://{address}/infer/lmm"),
+            "test-key",
+            "custom-vision-model",
+            b"image bytes",
+        ))
+        .unwrap();
+        server.join().unwrap();
+        assert_eq!(tags, ["apple", "red"]);
+        assert_eq!(
+            parse_roboflow_tags(&serde_json::json!({ "tags": ["apple"] })).unwrap(),
+            ["apple"]
+        );
+        assert_eq!(
+            parse_roboflow_tags(&serde_json::json!(
+                "Here are the tags:\n```json\n{\"tags\":[\"apple\",\"red\"]}\n```"
+            ))
+            .unwrap(),
+            ["apple", "red"]
+        );
+        assert_eq!(
+            parse_roboflow_tags(&serde_json::json!(
+                "```json\n[{\"tag\":\"dog\"},{\"tag\":\"pet\"}]\n```"
+            ))
+            .unwrap(),
+            ["dog", "pet"]
+        );
+        assert!(
+            parse_roboflow_tags(&serde_json::json!("```json\n[{\"tag\":\"dog\"},{\"tag\":"))
+                .is_err()
+        );
+        assert!(parse_roboflow_tags(&serde_json::json!({"unexpected": "value"})).is_err());
+        assert!(parse_roboflow_tags(&serde_json::json!("Just a description, not tags.")).is_err());
+    }
+
+    #[test]
+    fn roboflow_errors_include_safe_details_without_exposing_credentials_or_images() {
+        use std::io::{BufRead, BufReader, Read, Write};
+        use std::net::TcpListener;
+
+        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+        let address = listener.local_addr().unwrap();
+        let server = std::thread::spawn(move || {
+            let (mut stream, _) = listener.accept().unwrap();
+            stream
+                .set_read_timeout(Some(std::time::Duration::from_secs(5)))
+                .unwrap();
+            let mut reader = BufReader::new(&mut stream);
+            let mut line = String::new();
+            let mut length = 0;
+            loop {
+                line.clear();
+                reader.read_line(&mut line).unwrap();
+                if line == "\r\n" {
+                    break;
+                }
+                if let Some((name, value)) = line.split_once(':') {
+                    if name.eq_ignore_ascii_case("content-length") {
+                        length = value.trim().parse::<usize>().unwrap();
+                    }
+                }
+            }
+            let mut body = vec![0; length];
+            reader.read_exact(&mut body).unwrap();
+            let body = r#"{"detail":"model unavailable; key test-key; image aW1hZ2UgYnl0ZXM="}"#;
+            write!(stream, "HTTP/1.1 500 Internal Server Error\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{}", body.len(), body).unwrap();
+        });
+        let client = reqwest::Client::builder().no_proxy().build().unwrap();
+        let error = tauri::async_runtime::block_on(request_roboflow_tags(
+            &client,
+            &format!("http://{address}/infer/lmm"),
+            "test-key",
+            ROBOFLOW_TAG_MODEL,
+            b"image bytes",
+        ))
+        .unwrap_err();
+        server.join().unwrap();
+        assert!(error.contains("500 Internal Server Error"));
+        assert!(error.contains("model unavailable"));
+        assert!(!error.contains("test-key"));
+        assert!(!error.contains("aW1hZ2UgYnl0ZXM="));
+        assert_eq!(
+            roboflow_error_detail(
+                br#"{"error":{"message":"quota exceeded"}}"#,
+                false,
+                "secret",
+                "encoded"
+            ),
+            Some("quota exceeded".into())
+        );
+        assert_eq!(
+            roboflow_error_detail(b"Internal Server Error", true, "secret", "encoded"),
+            Some("Internal Server Error".into())
+        );
+        let detail = safe_roboflow_text(
+            &format!("secret encoded {}", "A".repeat(200)),
+            "secret",
+            "encoded",
+        );
+        assert!(!detail.contains("secret"));
+        assert!(!detail.contains("encoded"));
+        assert!(!detail.contains(&"A".repeat(128)));
+    }
+
+    #[test]
+    fn freeform_prompt_and_style_limits_preserve_existing_text() {
+        let valid = "🖼".repeat(500);
+        let too_long = "🖼".repeat(501);
+        assert!(workspace::validate_prompt(&valid, "", None, None).is_ok());
+        assert!(workspace::validate_prompt(&too_long, "", None, None).is_err());
+        assert!(validate_style(&valid).is_ok());
+        assert!(validate_style(&too_long).is_err());
+
+        let temp = tempfile::tempdir().unwrap();
+        let db = storage::open(temp.path()).unwrap();
+        storage::set_setting(&db, "style_guide", &too_long).unwrap();
+        assert_eq!(load_settings(&db).unwrap().style_guide, too_long);
+        assert!(validate_style(&load_settings(&db).unwrap().style_guide).is_err());
+    }
+
+    #[test]
     fn preferences_are_validated_and_persisted() {
         let temp = tempfile::tempdir().unwrap();
         let db = storage::open(temp.path()).unwrap();
         assert_eq!(load_settings(&db).unwrap().palette, "sage");
         assert_eq!(load_settings(&db).unwrap().openai_enabled, "false");
+        assert_eq!(load_settings(&db).unwrap().ollama_model, TAG_MODEL);
+        assert_eq!(
+            load_settings(&db).unwrap().roboflow_model,
+            ROBOFLOW_TAG_MODEL
+        );
+        store_preference(&db, "ollama_model", " custom/vision:latest ").unwrap();
+        store_preference(&db, "roboflow_model", "custom-vision-model").unwrap();
+        for invalid in ["", "  ", "bad\nmodel", &"x".repeat(256)] {
+            assert!(store_preference(&db, "ollama_model", invalid).is_err());
+            assert!(store_preference(&db, "roboflow_model", invalid).is_err());
+        }
         for language in ["en", "es-MX", "tl", "ko", "hi", "zh-CN", "ja"] {
             store_preference(&db, "language", language).unwrap();
         }
@@ -1170,6 +1670,19 @@ mod tests {
         let db = storage::open(temp.path()).unwrap();
         assert_eq!(load_settings(&db).unwrap().palette, "slate");
         assert_eq!(load_settings(&db).unwrap().openai_enabled, "true");
+        assert_eq!(
+            tag_model(&db, "ollama_model", TAG_MODEL).unwrap(),
+            "custom/vision:latest"
+        );
+        assert_eq!(
+            tag_model(&db, "roboflow_model", ROBOFLOW_TAG_MODEL).unwrap(),
+            "custom-vision-model"
+        );
+        assert_eq!(
+            confirmed_roboflow_model(&db, "custom-vision-model").unwrap(),
+            "custom-vision-model"
+        );
+        assert!(confirmed_roboflow_model(&db, ROBOFLOW_TAG_MODEL).is_err());
         assert_eq!(
             storage::get_setting(&db, "language").unwrap().as_deref(),
             Some("es-MX")
@@ -1630,10 +2143,13 @@ pub fn run() {
             save_style,
             save_key,
             remove_key,
+            save_roboflow_key,
+            remove_roboflow_key,
             choose_folder,
             list_images,
             image_data,
             suggest_tags,
+            suggest_tags_roboflow,
             thumbnail_data,
             update_image,
             list_prompts,

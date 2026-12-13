@@ -30,8 +30,8 @@
     <main>
       <div id="notice" class="notice" role="status" aria-live="polite" hidden></div>
       <section id="library" class="page">
-        <header class="page-header"><div><p class="eyebrow" data-i18n="yourCollection">YOUR COLLECTION</p><h1 data-i18n="imageLibrary">Image library</h1><p data-i18n="libraryIntro">All your visual ideas, in one place.</p></div><button id="choose-folder" class="primary" data-i18n="chooseFolder">Choose folder</button></header>
-        <div class="folder-bar"><span id="folder-name">No folder selected</span><button id="refresh" class="text-button" data-i18n="refresh">Refresh</button></div>
+        <header class="page-header"><div><p class="eyebrow" data-i18n="yourCollection">YOUR COLLECTION</p><h1 data-i18n="imageLibrary">Image library</h1><p data-i18n="libraryIntro">All your visual ideas, in one place.</p></div><div><button id="choose-folder" class="primary" data-i18n="chooseFolder">Choose folder</button></div></header>
+        <div class="folder-bar"><span id="folder-name">No folder selected</span><div><button id="refresh" class="text-button" data-i18n="refresh">Refresh</button></div></div>
         <div class="library-layout">
         <div class="library-images">
         <div class="toolbar">
@@ -51,7 +51,8 @@
             <select id="saved-prompts"><option value="" data-i18n="newPrompt">New prompt</option></select>
             <button type="button" class="secondary" id="attach-prompt" data-i18n="addToFolder" hidden>Add to this folder</button>
             <label for="prompt" data-i18n="describeImage">Describe your image</label>
-            <textarea id="prompt" rows="4" maxlength="20000" required placeholder="A hand-painted illustration of a cozy garden greenhouse..." data-i18n-placeholder="promptPlaceholder"></textarea>
+            <textarea id="prompt" rows="4" required aria-describedby="prompt-limit" placeholder="A hand-painted illustration of a cozy garden greenhouse..." data-i18n-placeholder="promptPlaceholder"></textarea>
+            <p id="prompt-limit" class="help" data-i18n="freeformLimit">Use at most 500 characters.</p>
             <label for="filename-hint" data-i18n="filenameHint">Filename context (optional; prompt only)</label>
             <input id="filename-hint" maxlength="255">
             <fieldset class="size-options"><legend data-i18n="targetSize">Target size</legend>
@@ -84,11 +85,20 @@
             <p id="image-created" class="help"></p>
             <label for="tags"><span data-i18n="tags">Tags</span> <span class="muted" data-i18n="commaSeparated">(comma separated)</span></label>
             <input id="tags" maxlength="1830" placeholder="illustration, food, warm" data-i18n-placeholder="tagsPlaceholder">
-            <button type="button" id="suggest-tags" class="secondary" data-i18n="suggestTags">Suggest tags with Ollama</button>
-            <p class="help" data-i18n="suggestTagsHelp">Runs locally using lfm3-omni:2b. Review and edit the suggestions before saving. Requires Ollama and the model installed.</p>
-            <label class="check"><input id="favorite" type="checkbox"><span data-i18n="addFavorite">Add to favorites</span></label>
+            <label for="tag-provider" data-i18n="tagProvider">Tag suggestion provider</label>
+            <select id="tag-provider"><option value="ollama">Ollama</option><option value="roboflow">Roboflow</option></select>
+            <button type="button" id="suggest-tags" class="secondary" data-i18n="suggestTags">Suggest tags</button>
+            <p id="ollama-tag-help" class="help" data-i18n="suggestTagsHelp">Runs locally using {model}. Review and edit the suggestions before saving. Requires Ollama and the model installed.</p>
+            <p id="roboflow-tag-help" class="help" data-i18n="roboflowPrivacy" hidden>Uploads this image to Roboflow using {model}. Requires your API key and uses credits. Review suggestions before saving.</p>
+            <div id="roboflow-confirmation" class="tag-confirmation" role="group" aria-labelledby="roboflow-confirm-text" hidden>
+              <p id="roboflow-confirm-text" data-i18n="roboflowConfirm">Send this image to Roboflow using {model} for tag suggestions? This uses your Roboflow credits and may incur charges.</p>
+              <p><strong id="roboflow-image-name"></strong></p>
+              <div class="actions"><button type="button" class="primary" id="confirm-roboflow" data-i18n="roboflowSend">Send image</button><button type="button" class="secondary" id="cancel-roboflow" data-i18n="cancel">Cancel</button></div>
+            </div>
+            <p id="tag-status" class="help" role="status" aria-live="polite" hidden></p>
             <p id="image-error" class="detail-error" role="alert" hidden></p>
-            <button class="primary" data-i18n="saveDetails">Save details</button>
+            <label class="check"><input id="favorite" type="checkbox"><span data-i18n="addFavorite">Add to favorites</span></label>
+            <button id="save-details" class="primary" data-i18n="saveDetails">Save details</button>
           </form>
         </div>
       </section>
@@ -104,6 +114,27 @@
       <section id="settings" class="page" hidden>
         <header class="page-header"><div><p class="eyebrow" data-i18n="makeItYours">MAKE IT YOURS</p><h1 data-i18n="settings">Settings</h1><p data-i18n="settingsIntro">Set a visual direction and connect your account.</p></div></header>
         <div class="panel form-panel">
+          <h2 data-i18n="tagModels">Tag suggestion models</h2>
+          <form id="ollama-model-form" class="form-panel">
+            <label for="ollama-model" data-i18n="ollamaModel">Ollama model name</label>
+            <input id="ollama-model" maxlength="255" required spellcheck="false" autocapitalize="off" aria-describedby="ollama-model-help">
+            <p id="ollama-model-help" class="help" data-i18n="ollamaModelHelp">Install an image-capable model in Ollama first.</p>
+            <button id="save-ollama-model" class="secondary" data-i18n="saveModel">Save model</button>
+          </form>
+          <form id="roboflow-model-form" class="form-panel">
+            <label for="roboflow-model" data-i18n="roboflowModel">Roboflow model ID</label>
+            <input id="roboflow-model" maxlength="255" required spellcheck="false" autocapitalize="off" aria-describedby="roboflow-model-help">
+            <p id="roboflow-model-help" class="help" data-i18n="roboflowModelHelp">Use an image-capable model supported by Roboflow's LMM endpoint; workflow IDs are not supported.</p>
+            <button id="save-roboflow-model" class="secondary" data-i18n="saveModel">Save model</button>
+          </form>
+        </div>
+        <form id="roboflow-key-form" class="panel form-panel">
+          <h2 data-i18n="roboflowKey">Roboflow API key</h2>
+          <label for="roboflow-key" data-i18n="apiKey">API key</label><input id="roboflow-key" type="password" autocomplete="off" placeholder="Enter your API key" data-i18n-placeholder="enterKey">
+          <div class="actions"><button class="secondary" id="save-roboflow-key" data-i18n="saveKey">Save key</button><button type="button" class="text-button" id="remove-roboflow-key" data-i18n="removeKey">Remove saved key</button></div>
+          <p class="help" data-i18n="keyHelp">Stored in your operating system’s credential store, not in this project. The gallery works without a key.</p>
+        </form>
+        <div class="panel form-panel">
           <label class="check"><input id="openai-enabled" type="checkbox"><span data-i18n="enableOpenai">Enable OpenAI image generation and review</span></label>
           <p class="help" data-i18n="enableOpenaiHelp">Optional. Requires your own API key. Generation and review send data to OpenAI and may incur charges.</p>
         </div>
@@ -116,13 +147,14 @@
         </div>
         <form id="style-form" class="panel form-panel">
           <h2 data-i18n="styleGuide">Style guide</h2><p class="help" data-i18n="styleHelp">Optional. Added to each image prompt.</p>
-          <label for="style" data-i18n="visualDirection">Your visual direction</label><textarea id="style" rows="5" maxlength="4000" placeholder="Soft colors, simple shapes, and a warm, playful feel." data-i18n-placeholder="stylePlaceholder"></textarea>
-          <button class="secondary" data-i18n="saveStyle">Save style guide</button>
+          <label for="style" data-i18n="visualDirection">Your visual direction</label><textarea id="style" rows="5" aria-describedby="style-limit" placeholder="Soft colors, simple shapes, and a warm, playful feel." data-i18n-placeholder="stylePlaceholder"></textarea>
+          <p id="style-limit" class="help" data-i18n="freeformLimit">Use at most 500 characters.</p>
+          <button id="save-style" class="secondary" data-i18n="saveStyle">Save style guide</button>
         </form>
         <form id="key-form" class="panel form-panel">
           <h2 data-i18n="openaiKey">OpenAI API key</h2><p id="key-status" class="help">Checking secure storage…</p>
           <label for="key" data-i18n="apiKey">API key</label><input id="key" type="password" autocomplete="off" placeholder="Enter your API key" data-i18n-placeholder="enterKey">
-          <div class="actions"><button class="secondary" data-i18n="saveKey">Save key</button><button type="button" class="text-button" id="remove-key" data-i18n="removeKey">Remove saved key</button></div>
+          <div class="actions"><button id="save-key" class="secondary" data-i18n="saveKey">Save key</button><button type="button" class="text-button" id="remove-key" data-i18n="removeKey">Remove saved key</button></div>
           <p class="help" data-i18n="keyHelp">Stored in your operating system’s credential store, not in this project. The gallery works without a key.</p>
         </form>
         </div>

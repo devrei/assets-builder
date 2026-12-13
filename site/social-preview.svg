@@ -1,0 +1,33 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="630" viewBox="0 0 1200 630">
+  <rect width="1200" height="630" fill="#f8faf5"/>
+  <circle cx="1150" cy="30" r="220" fill="#edf3df"/>
+  <circle cx="1180" cy="620" r="170" fill="#e9f2e7"/>
+  <rect x="76" y="67" width="48" height="48" rx="14" fill="#316c53"/>
+  <path d="M89 103 97.6 79h5.3l8.6 24h-5.6l-1.6-5h-8.3l-1.6 5zm8.3-9.4h5.7l-2.9-9.4z" fill="#fff"/>
+  <text x="142" y="100" fill="#2c3a30" font-family="Arial, sans-serif" font-size="25" font-weight="700">Asset Rich</text>
+  <text x="76" y="223" fill="#51745b" font-family="Arial, sans-serif" font-size="17" font-weight="700" letter-spacing="3">YOUR CREATIVE LIBRARY</text>
+  <text x="76" y="300" fill="#2c3a30" font-family="Arial, sans-serif" font-size="58" font-weight="700" letter-spacing="-2">Your ideas deserve</text>
+  <text x="76" y="370" fill="#2c3a30" font-family="Arial, sans-serif" font-size="58" font-weight="700" letter-spacing="-2">a home.</text>
+  <text x="79" y="434" fill="#586e5e" font-family="Arial, sans-serif" font-size="23">Browse, organize, and create images.</text>
+  <text x="79" y="552" fill="#51745b" font-family="Arial, sans-serif" font-size="18" font-weight="700">LOCAL LIBRARY  ·  OPTIONAL AI</text>
+  <g transform="translate(775 124)">
+    <rect x="0" y="0" width="344" height="383" rx="22" fill="#fff" stroke="#dce8dc" stroke-width="2"/>
+    <circle cx="29" cy="29" r="5" fill="#c9d9c9"/>
+    <circle cx="46" cy="29" r="5" fill="#c9d9c9"/>
+    <circle cx="63" cy="29" r="5" fill="#c9d9c9"/>
+    <path d="M20 53h304" stroke="#eff3ed" stroke-width="2"/>
+    <rect x="20" y="73" width="94" height="114" rx="12" fill="#edf3df"/>
+    <rect x="125" y="73" width="94" height="114" rx="12" fill="#f8eadd"/>
+    <rect x="230" y="73" width="94" height="114" rx="12" fill="#f1e9e9"/>
+    <rect x="20" y="198" width="94" height="114" rx="12" fill="#e7f0eb"/>
+    <rect x="125" y="198" width="94" height="114" rx="12" fill="#f7f0d9"/>
+    <rect x="230" y="198" width="94" height="114" rx="12" fill="#e9edf3"/>
+    <circle cx="67" cy="130" r="27" fill="#8aa776"/>
+    <path d="m140 159 32-52 32 52z" fill="#d0a489"/>
+    <rect x="254" y="108" width="47" height="47" rx="15" fill="#c69da1" transform="rotate(45 277.5 131.5)"/>
+    <path d="M42 255h50M67 230v50" stroke="#92b6a1" stroke-width="12" stroke-linecap="round"/>
+    <circle cx="172" cy="255" r="27" fill="none" stroke="#d0ba80" stroke-width="12"/>
+    <path d="M250 269q26-50 52 0z" fill="#98aabd"/>
+    <text x="24" y="351" fill="#809084" font-family="Arial, sans-serif" font-size="15">A little space for big ideas</text>
+  </g>
+</svg>

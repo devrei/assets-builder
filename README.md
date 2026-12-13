@@ -1,8 +1,9 @@
 # Asset Rich
 
-A small desktop workspace for browsing local images and making new ones. Browse
-an existing folder, add tags and favorites, and optionally generate images
-using your own OpenAI API key. The desktop app uses Tauri, Rust, and vanilla
+A small desktop workspace for organizing an image collection. Browse existing
+folders, add tags and favorites, and try optional AI tag suggestions locally
+with Ollama or in the cloud with Roboflow. You can also enable experimental
+image generation using your own OpenAI API key. The desktop app uses Tauri, Rust, and vanilla
 HTML, CSS, and JavaScript. The separate landing page is in [`site/`](site/).
 
 ## Project status
@@ -13,7 +14,10 @@ macOS; Windows and Linux have not been verified.
 
 The automated tests use synthetic data and mocked API calls. Live OpenAI image
 generation and AI review have not yet been verified end to end; access and
-billing depend on your OpenAI account.
+billing depend on your OpenAI account. Local Ollama tag suggestions have been
+tried on a small set of illustrations and can include incorrect guesses.
+Roboflow tag suggestions have been tried on one illustration; model output can
+be incomplete or inaccurate.
 
 ## Run from source
 
@@ -44,11 +48,18 @@ platform-specific signing and prerequisites.
 2. Select an image to view its details on a separate screen and edit its tags
    and favorite status. Files aren't moved, renamed, or edited. Images over
    20 MB are listed but cannot be previewed.
-   To suggest tags for one image, install and start [Ollama](https://ollama.com/),
-   then run `ollama pull lfm3-omni:2b`. Select **Suggest tags with Ollama**,
-   review or edit the English suggestions, and save the details. This uses
-   the local Ollama server at `127.0.0.1:11434`, not OpenAI. Suggestions
-   can be inaccurate and are not saved automatically.
+   To suggest tags for one image locally, install and start
+   [Ollama](https://ollama.com/), then run `ollama pull lfm3-omni` for the
+   default model. To choose another installed image-capable model, enter its
+   name in Settings and save it.
+   Alternatively, save your own Roboflow API key in Settings and select
+   Roboflow as the provider. Select **Suggest tags**, then **Send image** to
+   confirm the upload; successful requests use credits and may incur charges.
+   Set a different model ID in Settings if desired; it must support images and
+   Roboflow's direct LMM inference endpoint, not just Workflows.
+   Review or edit the English
+   suggestions and save the details. Suggestions can be inaccurate and are
+   not saved automatically.
 3. Optionally enable OpenAI image generation and review in Settings, then add
    an OpenAI API key and a reusable style guide.
    In the folder view, write a prompt or select a saved one. Prompts are local
@@ -73,6 +84,13 @@ The size buttons add a target to the prompt, not the API's actual output
 dimensions. After review, you can optionally resize to that target with
 transparent padding; enlarging may reduce quality. The optional filename
 context is sent as prompt text and does not change saved filenames.
+
+The prompt and style guide each allow up to 500 Unicode characters; filename
+context remains limited to 255. Existing longer saved text is preserved, but
+must be shortened before it can be used or saved again. The combined request
+can exceed 500 characters because it includes these fields and app-added
+instructions. Images are separate inputs. Character limits are not token or
+spending limits; Ollama and Roboflow tag requests use fixed prompts.
 
 If macOS reports a Keychain authentication error, unlock the **login**
 keychain in Keychain Access and allow Asset Rich access if prompted.
@@ -113,8 +131,8 @@ different file is placed there, it inherits that record's UUID and details.
 Close the app and back up the data directory separately from your images. Its
 location is determined by [Tauri's app data directory](https://v2.tauri.app/reference/javascript/api/namespacepath/#appdatadir)
 and the app identifier `io.github.devrei.assetsbuilder`.
-The API key is stored in the operating system's credential store; the app never
-includes a shared key. Linux requires a working Secret Service.
+API keys are stored separately in the operating system's credential store;
+the app never includes a shared key. Linux requires a working Secret Service.
 
 On first launch, settings and image details from the previous `library.json`
 are imported into SQLite in one transaction. The original JSON is left in
@@ -128,10 +146,16 @@ recovered if that table is missing; shared prompts can be added there again.
 Older saved run images remain in history even if their original result positions
 were not recorded.
 
-When you ask for tag suggestions, the selected image is resized and sent to
-the Ollama server on this computer; filenames and existing tags are not sent.
-Ollama and its model must be installed separately, and the model download
-requires an internet connection.
+When you ask for tag suggestions, the selected image is resized and sent
+either to Ollama on this computer or, after confirmation, to Roboflow's cloud
+API. The default models are `lfm3-omni` for Ollama and `qwen3_5-2b` for
+Roboflow; both can be changed in Settings. Roboflow requires your API key and
+uses credits for model execution time. Other models may require different
+capabilities or produce incompatible responses. Filenames and existing tags are not sent to either
+provider. Ollama and its model must be installed separately, and the model
+download requires an internet connection. Review Roboflow's
+[pricing](https://docs.roboflow.com/deployment/roboflow-cloud/serverless-api/model-pricing)
+and your account's billing settings before use.
 
 When you generate, the prompt, size and filename context (if supplied), and
 saved style guide are sent to OpenAI using

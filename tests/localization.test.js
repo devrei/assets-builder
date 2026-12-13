@@ -59,7 +59,7 @@ test("technology and FAQ have separate links and localized page metadata", async
     assert.equal(window.document.documentElement.lang, "ja");
     assert.equal(window.document.documentElement.dataset.theme, "dark");
     assert.equal(window.document.querySelector("h1").textContent, globalThis.assetsBuilderMessages.ja[titleKey]);
-    assert.equal(window.document.title, `Assets Builder — ${globalThis.assetsBuilderMessages.ja[titleKey]}`);
+    assert.equal(window.document.title, `Asset Rich — ${globalThis.assetsBuilderMessages.ja[titleKey]}`);
     assert.equal(window.document.querySelector('meta[name="description"]').content, globalThis.assetsBuilderMessages.ja[descriptionKey]);
     assert.equal(window.document.querySelector('nav a[aria-current="page"]').getAttribute("href"), path);
     assert.equal(window.document.querySelector(".brand").getAttribute("href"), "index.html");
@@ -70,6 +70,10 @@ test("technology and FAQ have separate links and localized page metadata", async
     select.value = "es-MX";
     select.dispatchEvent(new window.Event("change", { bubbles: true }));
     assert.equal(window.document.querySelector("h1").textContent, globalThis.assetsBuilderMessages["es-MX"][titleKey]);
+    select.value = "en";
+    select.dispatchEvent(new window.Event("change", { bubbles: true }));
+    assert.equal(window.document.title, window.document.querySelector('meta[property="og:title"]').content);
+    assert.equal(window.document.querySelector('meta[name="description"]').content, window.document.querySelector('meta[property="og:description"]').content);
     dom.window.close();
   }
 });
@@ -97,6 +101,7 @@ test("landing page changes and restores its own language and theme", async () =>
     select.dispatchEvent(new window.Event("change", { bubbles: true }));
     assert.equal(window.document.documentElement.lang, locale);
     assert.equal(window.document.querySelector("h1").textContent, globalThis.assetsBuilderMessages[locale].siteHeroTitle);
+    assert.match(window.document.querySelector('[data-i18n="sitePrivacyText"]').textContent, /Roboflow/);
   }
   assert.equal(window.localStorage.getItem("assets-builder.language"), "hi");
   assert.equal(window.document.documentElement.lang, "hi");

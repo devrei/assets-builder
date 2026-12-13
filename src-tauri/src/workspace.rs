@@ -66,11 +66,11 @@ pub fn validate_prompt(
     height: Option<u32>,
 ) -> Result<(), String> {
     if body.trim().is_empty()
-        || body.chars().count() > 20_000
+        || body.chars().count() > crate::MAX_FREEFORM_CHARS
         || hint.chars().count() > 255
         || !valid_size(width, height)
     {
-        return Err("Enter a prompt of up to 20,000 characters, a filename hint of up to 255 characters, and a valid target size.".into());
+        return Err("Enter a prompt of up to 500 characters, a filename hint of up to 255 characters, and a valid target size.".into());
     }
     Ok(())
 }

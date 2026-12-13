@@ -4,6 +4,9 @@
   const language = document.querySelector("#language");
   const theme = document.querySelector("#theme");
   const error = document.querySelector("#preference-error");
+  const defaultTitle = document.title;
+  const description = document.querySelector('meta[name="description"]');
+  const defaultDescription = description.content;
   const t = (key, values = {}) => {
     const text = globalThis.assetsBuilderMessages[state.language]?.[key];
     if (typeof text !== "string") throw new Error(`Missing translation: ${state.language}.${key}`);
@@ -18,8 +21,8 @@
     theme.value = state.theme;
     document.querySelectorAll("[data-i18n]").forEach((element) => { element.textContent = t(element.dataset.i18n); });
     document.querySelectorAll("[data-i18n-aria]").forEach((element) => { element.setAttribute("aria-label", t(element.dataset.i18nAria)); });
-    document.title = `Assets Builder — ${t(document.body.dataset.titleKey || "siteHeroTitle")}`;
-    document.querySelector('meta[name="description"]').content = t(document.body.dataset.descriptionKey || "siteHeroIntro");
+    document.title = state.language === "en" ? defaultTitle : `Asset Rich — ${t(document.body.dataset.titleKey || "siteHeroTitle")}`;
+    description.content = state.language === "en" ? defaultDescription : t(document.body.dataset.descriptionKey || "siteHeroIntro");
     error.hidden = !state.error;
     if (state.error) error.textContent = t(state.error.key, state.error.values);
   }

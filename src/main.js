@@ -5,19 +5,65 @@ import { createReviewResults } from "./components/review-results.js";
 
 const { invoke } = window.__TAURI__.core;
 const $ = (selector) => document.querySelector(selector);
-const state = { images: [], filtered: [], shown: 0, results: [], folder: null, prompts: [], history: [], runId: null, runFolder: null, runSize: null, runDraft: null, current: null, rendering: 0, generating: false, reviewing: 0, autoReviewing: false, page: "library", language: "en", theme: "light", palette: "sage", review_mode: "manual", openai_enabled: "false", notice: null, keyStatus: { key: "checkingStorage", values: {} }, imageError: null };
+const state = { images: [], filtered: [], shown: 0, results: [], folder: null, prompts: [], history: [], runId: null, runFolder: null, runSize: null, runDraft: null, current: null, rendering: 0, generating: false, reviewing: 0, autoReviewing: false, page: "library", language: "en", theme: "light", palette: "sage", review_mode: "manual", openai_enabled: "false", ollama_model: "", roboflow_model: "", notice: null, keyStatus: { key: "checkingStorage", values: {} }, imageError: null };
 const palettes = ["sage", "neutral", "slate"];
 let changingOpenAi = false;
 let imageView = 0;
 let suggestingTags = false;
+let savingDetails = false;
+let tagStatus = null;
+const actionNotices = new Map();
 const t = (key, values) => translate(state.language, key, values);
+function validateFreeformLength(control) {
+  control.setCustomValidity([...control.value].length > 500 ? t("freeformLimit") : "");
+}
+["#prompt", "#style"].forEach((selector) => $(selector).addEventListener("input", (event) => validateFreeformLength(event.target)));
 const { filterImages, renderLibraryText, showMore } = createGallery({ document, state, t, number, invoke, openImage });
 const { renderPrompts, renderHistory } = createWorkspace({ document, state, t, number, openImage });
 const { renderResults } = createReviewResults({ document, state, t, number, reviewResult, useSuggestedPrompt });
 
-function notice(key, error = false, values = {}) {
+function notice(key, error = false, values = {}, anchor = null) {
+  if (anchor) {
+    for (const [target] of actionNotices) if (!target.isConnected) actionNotices.delete(target);
+    const target = anchor.closest(".actions, label.check") || anchor;
+    let entry = actionNotices.get(target);
+    if (!entry) {
+      const element = document.createElement("div");
+      element.className = "action-notice";
+      element.setAttribute("role", "status");
+      element.setAttribute("aria-live", "polite");
+      target.insertAdjacentElement("afterend", element);
+      entry = { element };
+      actionNotices.set(target, entry);
+    }
+    Object.assign(entry, { key, error, values });
+    renderActionNotice(entry);
+    if (error && target.closest(".page")?.hidden) {
+      state.notice = { key, error, values, origin: target };
+      renderNotice();
+    }
+    return;
+  }
   state.notice = { key, error, values };
   renderNotice();
+}
+
+function renderActionNotice(entry) {
+  entry.element.textContent = t(entry.key, entry.values);
+  entry.element.classList.toggle("error", entry.error);
+}
+
+function clearActionNotice(anchor) {
+  const target = anchor.closest(".actions, label.check") || anchor;
+  const entry = actionNotices.get(target);
+  if (entry) {
+    entry.element.remove();
+    actionNotices.delete(target);
+  }
+  if (state.notice?.origin === target) {
+    state.notice = null;
+    $("#notice").hidden = true;
+  }
 }
 
 function renderNotice() {
@@ -28,13 +74,18 @@ function renderNotice() {
   element.hidden = false;
 }
 
-function reportError(error) {
-  notice("errorPrefix", true, { detail: String(error) });
+function reportError(error, anchor = null) {
+  notice("errorPrefix", true, { detail: String(error) }, anchor);
 }
 
 function showPage(name) {
   if (state.page === "image-detail" && name !== state.page && detailsDirty() &&
       !window.confirm(t("discardDetails"))) return false;
+  if (name !== "image-detail") $("#roboflow-confirmation").hidden = true;
+  if (name !== state.page && state.notice && !state.notice.error) {
+    state.notice = null;
+    $("#notice").hidden = true;
+  }
   document.querySelectorAll(".page").forEach((page) => { page.hidden = page.id !== name; });
   document.querySelectorAll(".nav").forEach((button) => {
     const active = button.dataset.page === (name === "image-detail" ? "library" : name);
@@ -51,19 +102,19 @@ function detailsDirty() {
     $("#favorite").checked !== state.current.favorite);
 }
 
-async function loadImages() {
+async function loadImages(anchor = null) {
   if (!state.folder) return;
   const folder = state.folder;
-  notice("scan");
+  notice("scan", false, {}, anchor);
   try {
     const images = await invoke("list_images");
     if (folder !== state.folder) return;
     state.images = images;
     filterImages();
     renderHistory();
-    notice(state.images.length === 1 ? "loadedOne" : "loadedMany", false, { count: number(state.images.length) });
+    notice(state.images.length === 1 ? "loadedOne" : "loadedMany", false, { count: number(state.images.length) }, anchor);
   } catch (error) {
-    reportError(error);
+    reportError(error, anchor);
   }
 }
 
@@ -95,6 +146,9 @@ function number(value) {
 
 async function openImage(image) {
   imageView++;
+  clearActionNotice($("#save-details"));
+  $("#roboflow-confirmation").hidden = true;
+  setTagStatus(null);
   state.current = image;
   $("#image-title").textContent = image.name;
   $("#image-path").textContent = image.path;
@@ -126,18 +180,19 @@ function renderCreatedDate() {
     : t("createdAt", { date: new Date(state.current.created).toLocaleString(state.language) });
 }
 
-function useSuggestedPrompt(prompt) {
-  if (state.folder !== state.runFolder) { notice("chooseRunFolder", true); return; }
+function useSuggestedPrompt(prompt, source) {
+  if (state.folder !== state.runFolder) { notice("chooseRunFolder", true, {}, source); return; }
   if ($("#prompt").value !== state.runDraft.body && !window.confirm(t("replaceDraft"))) return;
   if (!showPage("library")) return;
   $("#saved-prompts").value = "";
   $("#attach-prompt").hidden = true;
   $("#prompt").value = prompt;
+  validateFreeformLength($("#prompt"));
   $("#filename-hint").value = state.runDraft.filenameHint;
   const size = state.runSize ? `${state.runSize[0]}x${state.runSize[1]}` : "";
   document.querySelectorAll('input[name="size"]').forEach((input) => { input.checked = input.value === size; });
   $("#prompt").focus();
-  notice("suggestionLoaded");
+  notice("suggestionLoaded", false, {}, $("#prompt"));
 }
 
 async function reviewResult(index, refreshHistory) {
@@ -162,7 +217,7 @@ async function reviewResult(index, refreshHistory) {
     if (state.runId === runId) renderResults();
   }
   if (refreshHistory && state.folder === state.runFolder) {
-    try { await loadWorkspace(); } catch (error) { reportError(error); }
+    try { await loadWorkspace(); } catch (error) { reportError(error, $("#review-folder")); }
   }
 }
 
@@ -183,6 +238,12 @@ function renderKeyStatus() {
   if (state.keyStatus) $("#key-status").textContent = t(state.keyStatus.key, state.keyStatus.values);
 }
 
+function setTagStatus(key, values = {}) {
+  tagStatus = key ? { key, values } : null;
+  $("#tag-status").hidden = !tagStatus;
+  if (tagStatus) $("#tag-status").textContent = t(tagStatus.key, tagStatus.values);
+}
+
 function renderPreferences() {
   document.documentElement.dataset.theme = state.theme;
   document.documentElement.dataset.palette = state.palette;
@@ -195,9 +256,12 @@ function renderPreferences() {
   $('[data-page="review"]').hidden = state.openai_enabled !== "true";
   $("#folder-workspace").hidden = !state.folder || state.openai_enabled !== "true";
   translateDocument(document, state.language);
+  ["#prompt", "#style"].forEach((selector) => validateFreeformLength($(selector)));
+  renderTagModels();
   renderLibraryText();
   renderCreatedDate();
   renderNotice();
+  actionNotices.forEach(renderActionNotice);
   renderKeyStatus();
   renderPrompts();
   renderHistory();
@@ -208,10 +272,41 @@ function renderPreferences() {
   });
   $("#generate-button").textContent = t($("#count").value === "1" ? "generateOne" : "generateFive");
   $("#suggest-tags").textContent = t(suggestingTags ? "suggestingTags" : "suggestTags");
+  if (tagStatus) $("#tag-status").textContent = t(tagStatus.key, tagStatus.values);
   renderResults();
 }
 
+function renderTagModels() {
+  $("#ollama-tag-help").textContent = t("suggestTagsHelp", { model: state.ollama_model });
+  $("#roboflow-tag-help").textContent = t("roboflowPrivacy", { model: state.roboflow_model });
+  $("#roboflow-confirm-text").textContent = t("roboflowConfirm", { model: state.roboflow_model });
+}
+
+for (const provider of ["ollama", "roboflow"]) {
+  $(`#${provider}-model-form`).addEventListener("submit", async (event) => {
+    event.preventDefault();
+    const input = $(`#${provider}-model`);
+    const button = $(`#save-${provider}-model`);
+    const key = `${provider}_model`;
+    const value = input.value.trim();
+    clearActionNotice(button);
+    input.disabled = button.disabled = true;
+    try {
+      await invoke("save_preference", { key, value });
+      state[key] = value;
+      input.value = value;
+      renderTagModels();
+      notice("modelSaved", false, {}, button);
+    } catch (error) {
+      notice("preferenceFailed", true, { detail: String(error) }, button);
+    } finally {
+      input.disabled = button.disabled = false;
+    }
+  });
+}
+
 async function changePreference(key, value, control) {
+  clearActionNotice(control);
   control.disabled = true;
   try {
     await invoke("save_preference", { key, value });
@@ -219,7 +314,7 @@ async function changePreference(key, value, control) {
     renderPreferences();
   } catch (error) {
     control.value = state[key];
-    notice("preferenceFailed", true, { detail: String(error) });
+    notice("preferenceFailed", true, { detail: String(error) }, control);
   } finally {
     control.disabled = false;
   }
@@ -231,6 +326,7 @@ $("#palette").addEventListener("change", (event) => changePreference("palette", 
 $("#review-mode").addEventListener("change", (event) => changePreference("review_mode", event.target.value, event.target));
 $("#openai-enabled").addEventListener("change", async (event) => {
   const control = event.target;
+  clearActionNotice(control);
   changingOpenAi = true;
   control.disabled = true;
   try {
@@ -241,7 +337,7 @@ $("#openai-enabled").addEventListener("change", async (event) => {
     if (value === "true") await refreshKeyStatus();
   } catch (error) {
     control.checked = state.openai_enabled === "true";
-    notice("preferenceFailed", true, { detail: String(error) });
+    notice("preferenceFailed", true, { detail: String(error) }, control);
   } finally {
     changingOpenAi = false;
     control.disabled = state.generating || state.reviewing > 0;
@@ -249,6 +345,7 @@ $("#openai-enabled").addEventListener("change", async (event) => {
 });
 document.querySelectorAll(".nav").forEach((button) => button.addEventListener("click", () => showPage(button.dataset.page)));
 $("#choose-folder").addEventListener("click", async () => {
+  clearActionNotice($("#choose-folder"));
   try {
     const folder = await invoke("choose_folder");
     if (folder) {
@@ -257,28 +354,64 @@ $("#choose-folder").addEventListener("click", async () => {
       state.history = [];
       $("#saved-prompts").value = "";
       $("#folder-name").textContent = folder;
-      await loadImages();
+      await loadImages($("#choose-folder"));
       await loadWorkspace();
     }
-  } catch (error) { reportError(error); }
+  } catch (error) { reportError(error, $("#choose-folder")); }
 });
-$("#refresh").addEventListener("click", loadImages);
+$("#refresh").addEventListener("click", () => loadImages($("#refresh")));
 ["#search", "#sort", "#favorites-only"].forEach((selector) => $(selector).addEventListener("input", filterImages));
 $("#more").addEventListener("click", showMore);
 $("#back-to-library").addEventListener("click", () => showPage("library"));
-$("#suggest-tags").addEventListener("click", async () => {
-  if (suggestingTags || !state.current) return;
+["#tags", "#favorite"].forEach((selector) => $(selector).addEventListener("input", () => clearActionNotice($("#save-details"))));
+$("#tag-provider").addEventListener("change", () => {
+  const roboflow = $("#tag-provider").value === "roboflow";
+  $("#roboflow-confirmation").hidden = true;
+  setTagStatus(null);
+  $("#ollama-tag-help").hidden = roboflow;
+  $("#roboflow-tag-help").hidden = !roboflow;
+});
+$("#suggest-tags").addEventListener("click", () => {
+  if (suggestingTags || !state.current || state.page !== "image-detail") return;
+  const provider = $("#tag-provider").value;
+  if (provider === "roboflow") {
+    $("#image-error").hidden = true;
+    state.imageError = null;
+    setTagStatus(null);
+    $("#roboflow-image-name").textContent = state.current.name;
+    $("#roboflow-confirmation").hidden = false;
+    $("#confirm-roboflow").focus();
+    return;
+  }
+  suggestImageTags(provider);
+});
+$("#cancel-roboflow").addEventListener("click", () => {
+  $("#roboflow-confirmation").hidden = true;
+  setTagStatus("roboflowNotSent");
+  $("#suggest-tags").focus();
+});
+$("#confirm-roboflow").addEventListener("click", () => {
+  if ($("#roboflow-confirmation").hidden || $("#tag-provider").value !== "roboflow" ||
+      state.page !== "image-detail" || suggestingTags || !state.current) return;
+  $("#roboflow-confirmation").hidden = true;
+  suggestImageTags("roboflow");
+});
+async function suggestImageTags(provider) {
   const image = state.current;
   const view = imageView;
   suggestingTags = true;
   $("#suggest-tags").disabled = true;
+  $("#tag-provider").disabled = true;
   $("#suggest-tags").textContent = t("suggestingTags");
+  setTagStatus("suggestingTags");
   $("#image-error").hidden = true;
   state.imageError = null;
   try {
-    const suggestions = await invoke("suggest_tags", { path: image.path });
+    const args = provider === "roboflow" ? { path: image.path, expectedModel: state.roboflow_model } : { path: image.path };
+    const suggestions = await invoke(provider === "roboflow" ? "suggest_tags_roboflow" : "suggest_tags", args);
     if (state.page !== "image-detail" || imageView !== view) return;
     const tags = $("#tags").value.split(",").map((tag) => tag.trim()).filter(Boolean);
+    const originalCount = tags.length;
     for (const suggestion of suggestions) {
       if (!tags.some((tag) => tag.toLocaleLowerCase() === suggestion.toLocaleLowerCase())) tags.push(suggestion);
     }
@@ -287,8 +420,11 @@ $("#suggest-tags").addEventListener("click", async () => {
       throw new Error(t("suggestTagsTooMany"));
     }
     $("#tags").value = value;
+    const added = tags.length - originalCount;
+    setTagStatus(added ? "suggestedTagsAdded" : "suggestedTagsNone", { count: number(added) });
   } catch (error) {
     if (state.page === "image-detail" && imageView === view) {
+      setTagStatus(null);
       state.imageError = String(error);
       $("#image-error").textContent = t("errorPrefix", { detail: state.imageError });
       $("#image-error").hidden = false;
@@ -296,56 +432,94 @@ $("#suggest-tags").addEventListener("click", async () => {
   } finally {
     suggestingTags = false;
     $("#suggest-tags").disabled = false;
+    $("#tag-provider").disabled = false;
     $("#suggest-tags").textContent = t("suggestTags");
   }
+}
+$("#roboflow-key-form").addEventListener("submit", async (event) => {
+  event.preventDefault();
+  const anchor = $("#save-roboflow-key");
+  clearActionNotice(anchor);
+  try {
+    await invoke("save_roboflow_key", { key: $("#roboflow-key").value });
+    $("#roboflow-key").value = "";
+    notice("keySaved", false, {}, anchor);
+  } catch (error) { reportError(error, anchor); }
+});
+$("#remove-roboflow-key").addEventListener("click", async () => {
+  const anchor = $("#remove-roboflow-key");
+  clearActionNotice(anchor);
+  try {
+    await invoke("remove_roboflow_key");
+    notice("keyRemoved", false, {}, anchor);
+  } catch (error) { reportError(error, anchor); }
 });
 $("#image-form").addEventListener("submit", async (event) => {
   event.preventDefault();
-  const tags = [...new Set($("#tags").value.split(",").map((tag) => tag.trim()).filter(Boolean))];
+  if (savingDetails || !state.current) return;
+  const image = state.current;
+  const view = imageView;
+  const anchor = $("#save-details");
+  clearActionNotice(anchor);
+  const enteredTags = $("#tags").value;
+  const tags = [...new Set(enteredTags.split(",").map((tag) => tag.trim()).filter(Boolean))];
   const favorite = $("#favorite").checked;
+  savingDetails = true;
+  anchor.disabled = true;
   try {
-    await invoke("update_image", { id: state.current.id, path: state.current.path, tags, favorite });
-    Object.assign(state.current, { tags, favorite });
-    $("#tags").value = tags.join(", ");
+    await invoke("update_image", { id: image.id, path: image.path, tags, favorite });
+    Object.assign(image, { tags, favorite });
+    filterImages();
+    if (imageView !== view || state.page !== "image-detail") return;
+    const changedDuringSave = $("#tags").value !== enteredTags || $("#favorite").checked !== favorite;
+    if ($("#tags").value === enteredTags) $("#tags").value = tags.join(", ");
     state.imageError = null;
     $("#image-error").hidden = true;
-    filterImages();
-    notice("savedDetails");
+    notice(changedDuringSave ? "savedDetailsWithEdits" : "savedDetails", false, {}, anchor);
   } catch (error) {
-    state.imageError = String(error);
-    $("#image-error").textContent = t("errorPrefix", { detail: state.imageError });
-    $("#image-error").hidden = false;
+    if (imageView === view && state.page === "image-detail") reportError(error, anchor);
+    else reportError(error);
+  } finally {
+    savingDetails = false;
+    anchor.disabled = false;
   }
 });
 $("#style-form").addEventListener("submit", async (event) => {
   event.preventDefault();
+  const anchor = $("#save-style");
+  clearActionNotice(anchor);
   try {
     await invoke("save_style", { style: $("#style").value });
-    notice("styleSaved");
-  } catch (error) { reportError(error); }
+    notice("styleSaved", false, {}, anchor);
+  } catch (error) { reportError(error, anchor); }
 });
 $("#key-form").addEventListener("submit", async (event) => {
   event.preventDefault();
+  const anchor = $("#save-key");
+  clearActionNotice(anchor);
   try {
     await invoke("save_key", { key: $("#key").value });
     $("#key").value = "";
     const status = await refreshKeyStatus();
-    if (status === true) notice("keySaved");
-    else notice(state.keyStatus.key, true, state.keyStatus.values);
-  } catch (error) { reportError(error); }
+    if (status === true) notice("keySaved", false, {}, anchor);
+    else notice(state.keyStatus.key, true, state.keyStatus.values, anchor);
+  } catch (error) { reportError(error, anchor); }
 });
 $("#remove-key").addEventListener("click", async () => {
+  const anchor = $("#remove-key");
+  clearActionNotice(anchor);
   try {
     await invoke("remove_key");
     const status = await refreshKeyStatus();
-    if (status === false) notice("keyRemoved");
-    else notice(state.keyStatus.key, true, state.keyStatus.values);
-  } catch (error) { reportError(error); }
+    if (status === false) notice("keyRemoved", false, {}, anchor);
+    else notice(state.keyStatus.key, true, state.keyStatus.values, anchor);
+  } catch (error) { reportError(error, anchor); }
 });
 $("#saved-prompts").addEventListener("change", () => {
   const prompt = state.prompts.find((item) => item.id === $("#saved-prompts").value);
   if (prompt) {
     $("#prompt").value = prompt.body;
+    validateFreeformLength($("#prompt"));
     $("#filename-hint").value = prompt.filename_hint;
     $("#share-prompt").checked = prompt.shared;
     const value = prompt.width && prompt.height ? `${prompt.width}x${prompt.height}` : "";
@@ -354,18 +528,23 @@ $("#saved-prompts").addEventListener("change", () => {
   renderPrompts();
 });
 $("#save-prompt").addEventListener("click", async () => {
+  const anchor = $("#save-prompt");
+  clearActionNotice(anchor);
+  if (!$("#prompt").reportValidity()) return;
   try {
     await invoke("save_prompt", { ...promptValues(), shared: $("#share-prompt").checked });
     await loadWorkspace();
-    notice("promptSaved");
-  } catch (error) { reportError(error); }
+    notice("promptSaved", false, {}, anchor);
+  } catch (error) { reportError(error, anchor); }
 });
 $("#attach-prompt").addEventListener("click", async () => {
+  const anchor = $("#attach-prompt");
+  clearActionNotice(anchor);
   try {
     await invoke("attach_prompt", { id: $("#saved-prompts").value });
     await loadWorkspace();
-    notice("promptAdded");
-  } catch (error) { reportError(error); }
+    notice("promptAdded", false, {}, anchor);
+  } catch (error) { reportError(error, anchor); }
 });
 $("#count").addEventListener("change", () => {
   $("#generate-button").textContent = t($("#count").value === "1" ? "generateOne" : "generateFive");
@@ -373,14 +552,16 @@ $("#count").addEventListener("change", () => {
 $("#generate-form").addEventListener("submit", async (event) => {
   event.preventDefault();
   if (changingOpenAi || state.openai_enabled !== "true" || state.generating || state.reviewing) return;
+  const anchor = $("#generate-button");
+  clearActionNotice(anchor);
   const selectedPrompt = state.prompts.find((item) => item.id === $("#saved-prompts").value);
-  if (selectedPrompt && !selectedPrompt.in_folder) { notice("addPromptFirst", true); return; }
+  if (selectedPrompt && !selectedPrompt.in_folder) { notice("addPromptFirst", true, {}, anchor); return; }
   if (state.results.some((result) => !result.saved) && !window.confirm(t("discardResults"))) return;
   state.generating = true;
   $("#openai-enabled").disabled = true;
   $("#generate-button").disabled = true;
   $("#choose-folder").disabled = true;
-  notice("generating");
+  notice("generating", false, {}, anchor);
   try {
     const values = promptValues();
     const automaticReview = state.review_mode === "automatic";
@@ -395,7 +576,8 @@ $("#generate-form").addEventListener("submit", async (event) => {
     $("#resize-results").checked = false;
     renderResults(true);
     showPage("review");
-    notice("resultsReady");
+    clearActionNotice(anchor);
+    notice("resultsReady", false, {}, $("#review-folder"));
     if (automaticReview) {
       state.autoReviewing = true;
       renderResults();
@@ -406,26 +588,28 @@ $("#generate-form").addEventListener("submit", async (event) => {
         renderResults();
       }
     }
-  } catch (error) { reportError(error); }
+  } catch (error) { reportError(error, anchor); }
   finally {
     state.generating = false;
     $("#openai-enabled").disabled = state.reviewing > 0;
     $("#generate-button").disabled = false;
     $("#choose-folder").disabled = false;
-    try { await loadWorkspace(); } catch (error) { reportError(error); }
+    try { await loadWorkspace(); } catch (error) { reportError(error, anchor); }
   }
 });
 $("#save-selected").addEventListener("click", async () => {
+  const anchor = $("#save-selected");
+  clearActionNotice(anchor);
   const selected = [...$("#results").querySelectorAll('input:checked:not(:disabled)')].map((checkbox) => ({ index: Number(checkbox.value), data: state.results[Number(checkbox.value)].data }));
-  if (!selected.length) { notice("selectOne", true); return; }
+  if (!selected.length) { notice("selectOne", true, {}, anchor); return; }
   $("#save-selected").disabled = true;
   try {
     const count = await invoke("save_images", { runId: state.runId, images: selected, resize: $("#resize-results").checked });
     for (const result of selected) state.results[result.index].saved = true;
     renderResults();
-    if (state.folder === state.runFolder) { await loadImages(); await loadWorkspace(); }
-    notice(count === 1 ? "savedOne" : "savedMany", false, { count: number(count) });
-  } catch (error) { reportError(error); }
+    if (state.folder === state.runFolder) { await loadImages($("#refresh")); await loadWorkspace(); }
+    notice(count === 1 ? "savedOne" : "savedMany", false, { count: number(count) }, anchor);
+  } catch (error) { reportError(error, anchor); }
   finally { $("#save-selected").disabled = false; }
 });
 window.addEventListener("beforeunload", (event) => {
@@ -442,6 +626,10 @@ async function initialize() {
     state.palette = palettes.includes(settings.palette) ? settings.palette : "sage";
     state.review_mode = ["manual", "automatic"].includes(settings.review_mode) ? settings.review_mode : "manual";
     state.openai_enabled = settings.openai_enabled === "true" ? "true" : "false";
+    state.ollama_model = settings.ollama_model;
+    state.roboflow_model = settings.roboflow_model;
+    $("#ollama-model").value = state.ollama_model;
+    $("#roboflow-model").value = state.roboflow_model;
     $("#style").value = settings.style_guide;
     renderPreferences();
     filterImages();

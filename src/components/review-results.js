@@ -61,7 +61,7 @@ export function createReviewResults({ document, state, t, number, reviewResult, 
         use.type = "button";
         use.className = "secondary";
         use.textContent = t("useSuggestedPrompt");
-        use.addEventListener("click", () => useSuggestedPrompt(result.review.revised_prompt));
+        use.addEventListener("click", () => useSuggestedPrompt(result.review.revised_prompt, use));
         feedback.append(heading, message, suggested, prompt, use);
       }
       card.append(feedback);

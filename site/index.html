@@ -3,8 +3,27 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="description" content="A quiet home for your images. Browse, organize, and generate visual ideas with Assets Builder.">
-  <title>Assets Builder — A little space for big ideas</title>
+  <meta name="description" content="Browse and organize local images, save reusable prompts, and create new ideas with your own OpenAI API key.">
+  <title>Asset Rich | Local Image Library &amp; AI</title>
+  <link rel="canonical" href="https://devrei.github.io/assets-builder/">
+  <link rel="icon" type="image/svg+xml" href="favicon.svg">
+  <link rel="icon" type="image/png" sizes="32x32" href="favicon-32.png">
+  <link rel="apple-touch-icon" href="apple-touch-icon.png">
+  <meta property="og:type" content="website">
+  <meta property="og:site_name" content="Asset Rich">
+  <meta property="og:url" content="https://devrei.github.io/assets-builder/">
+  <meta property="og:title" content="Asset Rich | Local Image Library &amp; AI">
+  <meta property="og:description" content="Browse and organize local images, save reusable prompts, and create new ideas with your own OpenAI API key.">
+  <meta property="og:image" content="https://devrei.github.io/assets-builder/social-preview.png">
+  <meta property="og:image:type" content="image/png">
+  <meta property="og:image:width" content="1200">
+  <meta property="og:image:height" content="630">
+  <meta property="og:image:alt" content="Asset Rich: a local image library with optional AI generation.">
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="twitter:title" content="Asset Rich | Local Image Library &amp; AI">
+  <meta name="twitter:description" content="Browse and organize local images, save reusable prompts, and create new ideas with your own OpenAI API key.">
+  <meta name="twitter:image" content="https://devrei.github.io/assets-builder/social-preview.png">
+  <meta name="twitter:image:alt" content="Asset Rich: a local image library with optional AI generation.">
   <link rel="stylesheet" href="styles.css">
   <script defer src="catalog.js"></script>
   <script defer src="preferences.js"></script>
@@ -12,7 +31,7 @@
 </head>
 <body>
   <header class="topbar">
-    <a class="brand" href="#top"><span>A</span> Assets Builder</a>
+    <a class="brand" href="#top"><span>A</span> Asset Rich</a>
     <nav aria-label="Main navigation" data-i18n-aria="siteNavigation"><a href="#features" data-i18n="siteFeatures">Features</a><a href="#how" data-i18n="siteHow">How it works</a><a href="#privacy" data-i18n="sitePrivacy">Privacy</a><a href="technology.html" data-i18n="siteTechnology">Technology</a><a href="faq.html" data-i18n="siteFaq">FAQ</a></nav>
     <div class="preferences">
       <label for="language" data-i18n="language">Language</label>
@@ -29,11 +48,11 @@
     </section>
     <section id="features" class="features">
       <p class="eyebrow" data-i18n="siteFeaturesEyebrow">LESS CLUTTER, MORE CREATING</p><h2 data-i18n="siteFeaturesTitle">A calmer way to collect.</h2><p class="intro" data-i18n="siteFeaturesIntro">Everything you need to bring your visual ideas together, without the noise.</p>
-      <div class="cards"><article><div class="icon">▦</div><h3 data-i18n="siteGalleryTitle">A gallery of your own</h3><p data-i18n="siteGalleryText">Choose an existing folder and see your images together. Your files stay where they are.</p></article><article><div class="icon">✳</div><h3 data-i18n="siteFindTitle">Find the good stuff</h3><p data-i18n="siteFindText">Add tags and favorites, search your collection, or sort by creation date.</p></article><article><div class="icon">✦</div><h3 data-i18n="siteCreateTitle">Make something new</h3><p data-i18n="siteCreateText">Use your own OpenAI API key to generate an image or explore a batch of five.</p></article></div>
+      <div class="cards"><article><div class="icon">▦</div><h3 data-i18n="siteGalleryTitle">A gallery of your own</h3><p data-i18n="siteGalleryText">Choose an existing folder and see your images together. Your files stay where they are.</p></article><article><div class="icon">✳</div><h3 data-i18n="siteFindTitle">Find the good stuff</h3><p data-i18n="siteFindText">Add tags and favorites, or try experimental AI tag suggestions locally or with Roboflow. Search and sort your collection.</p></article><article><div class="icon">✦</div><h3 data-i18n="siteCreateTitle">Make something new</h3><p data-i18n="siteCreateText">Use your own OpenAI API key to generate an image or explore a batch of five.</p></article></div>
     </section>
-    <section id="how" class="how"><div><p class="eyebrow" data-i18n="siteHowEyebrow">A SIMPLE WORKFLOW</p><h2 data-i18n="siteHowTitle">From an idea to your library.</h2></div><ol><li><b>01</b><div><h3 data-i18n="chooseFolder">Choose a folder</h3><p data-i18n="siteStepOne">Browse your existing PNG, JPEG, WebP, and GIF images.</p></div></li><li><b>02</b><div><h3 data-i18n="siteStepTwoTitle">Set your direction</h3><p data-i18n="siteStepTwo">Optionally add a style guide and your own API key.</p></div></li><li><b>03</b><div><h3 data-i18n="siteStepThreeTitle">Generate, review, save</h3><p data-i18n="siteStepThree">Keep the images you like and organize them your way.</p></div></li></ol></section>
-    <section id="privacy" class="privacy"><p class="eyebrow" data-i18n="sitePrivacyEyebrow">YOUR WORK, YOUR SPACE</p><h2 data-i18n="sitePrivacyTitle">Local by default. Creative by choice.</h2><p data-i18n="sitePrivacyText">Browsing and tagging work offline. Generation sends your prompt and style guide to OpenAI and uses your own API account. API charges apply.</p><p data-i18n="siteSetup">Run from source with the setup instructions in the project README.</p></section>
+    <section id="how" class="how"><div><p class="eyebrow" data-i18n="siteHowEyebrow">A SIMPLE WORKFLOW</p><h2 data-i18n="siteHowTitle">From an idea to your library.</h2></div><ol><li><b>01</b><div><h3 data-i18n="chooseFolder">Choose a folder</h3><p data-i18n="siteStepOne">Browse your existing PNG, JPEG, WebP, and GIF images.</p></div></li><li><b>02</b><div><h3 data-i18n="siteStepTwoTitle">Add your tags</h3><p data-i18n="siteStepTwo">Add tags and favorites, or review optional AI suggestions.</p></div></li><li><b>03</b><div><h3 data-i18n="siteStepThreeTitle">Save and find</h3><p data-i18n="siteStepThree">Save the details, then search or sort your collection.</p></div></li></ol></section>
+    <section id="privacy" class="privacy"><p class="eyebrow" data-i18n="sitePrivacyEyebrow">YOUR WORK, YOUR SPACE</p><h2 data-i18n="sitePrivacyTitle">Local by default. Creative by choice.</h2><p data-i18n="sitePrivacyText">Browsing and manual tagging work offline. Roboflow suggestions upload a resized image only after confirmation and use credits. Optional OpenAI generation sends your prompt and style guide and incurs API charges.</p><p data-i18n="siteSetup">Run from source with the setup instructions in the project README.</p></section>
   </main>
-  <footer><span class="brand"><span>A</span> Assets Builder</span><p data-i18n="siteFooter">A small home for your big ideas.</p><span data-i18n="siteLicense">Open source · MIT License</span><p class="translation-note" data-i18n="translationNotice">Translations are AI-generated and have not been professionally reviewed. System dialogs and technical errors may remain in their original language.</p></footer>
+  <footer><span class="brand"><span>A</span> Asset Rich</span><p data-i18n="siteFooter">A small home for your big ideas.</p><span data-i18n="siteLicense">Open source · MIT License</span><p class="translation-note" data-i18n="translationNotice">Translations are AI-generated and have not been professionally reviewed. System dialogs and technical errors may remain in their original language.</p></footer>
 </body>
 </html>

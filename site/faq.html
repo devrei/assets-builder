@@ -3,8 +3,27 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="description" content="Answers to common questions about Assets Builder.">
-  <title>Assets Builder — FAQ</title>
+  <meta name="description" content="Find answers about local files, OpenAI API costs, moving images, and running Asset Rich from source.">
+  <title>FAQ | Asset Rich</title>
+  <link rel="canonical" href="https://devrei.github.io/assets-builder/faq.html">
+  <link rel="icon" type="image/svg+xml" href="favicon.svg">
+  <link rel="icon" type="image/png" sizes="32x32" href="favicon-32.png">
+  <link rel="apple-touch-icon" href="apple-touch-icon.png">
+  <meta property="og:type" content="website">
+  <meta property="og:site_name" content="Asset Rich">
+  <meta property="og:url" content="https://devrei.github.io/assets-builder/faq.html">
+  <meta property="og:title" content="FAQ | Asset Rich">
+  <meta property="og:description" content="Find answers about local files, OpenAI API costs, moving images, and running Asset Rich from source.">
+  <meta property="og:image" content="https://devrei.github.io/assets-builder/social-preview.png">
+  <meta property="og:image:type" content="image/png">
+  <meta property="og:image:width" content="1200">
+  <meta property="og:image:height" content="630">
+  <meta property="og:image:alt" content="Asset Rich: a local image library with optional AI generation.">
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="twitter:title" content="FAQ | Asset Rich">
+  <meta name="twitter:description" content="Find answers about local files, OpenAI API costs, moving images, and running Asset Rich from source.">
+  <meta name="twitter:image" content="https://devrei.github.io/assets-builder/social-preview.png">
+  <meta name="twitter:image:alt" content="Asset Rich: a local image library with optional AI generation.">
   <link rel="stylesheet" href="styles.css">
   <script defer src="catalog.js"></script>
   <script defer src="preferences.js"></script>
@@ -12,7 +31,7 @@
 </head>
 <body data-title-key="siteFaq" data-description-key="siteFaqIntro">
   <header class="topbar">
-    <a class="brand" href="index.html"><span>A</span> Assets Builder</a>
+    <a class="brand" href="index.html"><span>A</span> Asset Rich</a>
     <nav aria-label="Main navigation" data-i18n-aria="siteNavigation"><a href="index.html#features" data-i18n="siteFeatures">Features</a><a href="index.html#how" data-i18n="siteHow">How it works</a><a href="index.html#privacy" data-i18n="sitePrivacy">Privacy</a><a href="technology.html" data-i18n="siteTechnology">Technology</a><a href="faq.html" aria-current="page" data-i18n="siteFaq">FAQ</a></nav>
     <div class="preferences">
       <label for="language" data-i18n="language">Language</label>
@@ -29,12 +48,12 @@
       <p class="lead" data-i18n="siteFaqIntro">Answers to common questions.</p>
     </header>
     <div class="info-list">
-      <article><h2 data-i18n="siteFaqLocalQuestion">Do my images stay on my computer?</h2><p data-i18n="siteFaqLocalAnswer">Existing library images stay on your computer; browsing and tagging work offline.</p><p data-i18n="sitePrivacyText">Browsing and tagging work offline. Generation sends your prompt and style guide to OpenAI and uses your own API account. API charges apply.</p><p data-i18n="reviewPrivacy">Each review sends the generated image and prompt to OpenAI and incurs an additional API charge. Suggestions may be wrong; you decide whether to use them.</p></article>
+      <article><h2 data-i18n="siteFaqLocalQuestion">Do my images stay on my computer?</h2><p data-i18n="siteFaqLocalAnswer">Original files stay on your computer. A resized copy is sent to Roboflow only if you choose and confirm cloud suggestions.</p><p data-i18n="sitePrivacyText">Browsing and manual tagging work offline. Roboflow suggestions upload a resized image only after confirmation and use credits. Optional OpenAI generation sends your prompt and style guide and incurs API charges.</p><p data-i18n="reviewPrivacy">Each review sends the generated image and prompt to OpenAI and incurs an additional API charge. Suggestions may be wrong; you decide whether to use them.</p></article>
       <article><h2 data-i18n="siteFaqKeyQuestion">Do I need an OpenAI API key?</h2><p data-i18n="siteFaqKeyAnswer">Only for image generation and AI review. Those requests use your own OpenAI account and incur API charges.</p><p data-i18n="keyHelp">Stored in your operating system’s credential store, not in this project. The gallery works without a key.</p></article>
       <article><h2 data-i18n="siteFaqMovesQuestion">What if I move or rename an image?</h2><p data-i18n="siteFaqMovesAnswer">The app cannot track changes made outside it. A new path gets a new identity, and its tags and favorite do not follow.</p></article>
       <article><h2 data-i18n="siteFaqInstallQuestion">Can I download an installer?</h2><p data-i18n="siteFaqInstallAnswer">Not yet. Run the app from source using the setup instructions in the project README.</p></article>
     </div>
   </main>
-  <footer><span class="brand"><span>A</span> Assets Builder</span><p data-i18n="siteFooter">A small home for your big ideas.</p><span data-i18n="siteLicense">Open source · MIT License</span><p class="translation-note" data-i18n="translationNotice">Translations are AI-generated and have not been professionally reviewed. System dialogs and technical errors may remain in their original language.</p></footer>
+  <footer><span class="brand"><span>A</span> Asset Rich</span><p data-i18n="siteFooter">A small home for your big ideas.</p><span data-i18n="siteLicense">Open source · MIT License</span><p class="translation-note" data-i18n="translationNotice">Translations are AI-generated and have not been professionally reviewed. System dialogs and technical errors may remain in their original language.</p></footer>
 </body>
 </html>

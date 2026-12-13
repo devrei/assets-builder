@@ -3,6 +3,8 @@ use rusqlite::{Connection, OptionalExtension, TransactionBehavior, params};
 use std::{fs, path::Path};
 use uuid::Uuid;
 
+const SCHEMA_VERSION: u32 = 6;
+
 pub fn open(directory: &Path) -> Result<Connection, String> {
     fs::create_dir_all(directory).map_err(|e| format!("Could not create app data folder: {e}"))?;
     let mut db = Connection::open(directory.join("library.sqlite3"))
@@ -12,18 +14,18 @@ pub fn open(directory: &Path) -> Result<Connection, String> {
     let version: u32 = db
         .pragma_query_value(None, "user_version", |row| row.get(0))
         .map_err(|e| format!("Could not read database version: {e}"))?;
-    if version > 4 {
-        return Err("This library was created by a newer version of Assets Builder.".into());
+    if version > SCHEMA_VERSION {
+        return Err("This library was created by a newer version of Asset Rich.".into());
     }
-    if version < 4 {
+    if version < SCHEMA_VERSION {
         let tx = db
             .transaction_with_behavior(TransactionBehavior::Immediate)
             .map_err(|e| format!("Could not start library migration: {e}"))?;
         let current: u32 = tx
             .pragma_query_value(None, "user_version", |row| row.get(0))
             .map_err(|e| format!("Could not read database version: {e}"))?;
-        if current > 4 {
-            return Err("This library was created by a newer version of Assets Builder.".into());
+        if current > SCHEMA_VERSION {
+            return Err("This library was created by a newer version of Asset Rich.".into());
         }
         if current == 0 {
             let legacy = match fs::read(directory.join("library.json")) {
@@ -135,7 +137,56 @@ pub fn open(directory: &Path) -> Result<Connection, String> {
                  ) WITHOUT ROWID;",
             )
             .map_err(|e| format!("Could not initialize image reviews: {e}"))?;
-            tx.pragma_update(None, "user_version", 4)
+        }
+        if current <= 4 {
+            let prompt_folders_exists: bool = tx
+                .query_row(
+                    "SELECT EXISTS(SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'prompt_folders')",
+                    [],
+                    |row| row.get(0),
+                )
+                .map_err(|e| format!("Could not inspect prompt folders: {e}"))?;
+            if !prompt_folders_exists {
+                tx.execute_batch(
+                    "CREATE TABLE prompt_folders (
+                         prompt_id TEXT NOT NULL, folder TEXT NOT NULL,
+                         PRIMARY KEY (prompt_id, folder)
+                     ) WITHOUT ROWID;
+                     INSERT INTO prompt_folders (prompt_id, folder)
+                     SELECT id, folder FROM prompts;",
+                )
+                .map_err(|e| format!("Could not restore prompt folders: {e}"))?;
+            }
+        }
+        if current <= 5 {
+            let has_prompt_id: bool = tx
+                .query_row(
+                    "SELECT EXISTS(SELECT 1 FROM pragma_table_info('runs') WHERE name = 'prompt_id')",
+                    [],
+                    |row| row.get(0),
+                )
+                .map_err(|e| format!("Could not inspect run history: {e}"))?;
+            if !has_prompt_id {
+                tx.execute_batch("ALTER TABLE runs ADD COLUMN prompt_id TEXT;")
+                    .map_err(|e| format!("Could not upgrade run history: {e}"))?;
+            }
+            let has_result_index: bool = tx
+                .query_row(
+                    "SELECT EXISTS(SELECT 1 FROM pragma_table_info('run_images') WHERE name = 'result_index')",
+                    [],
+                    |row| row.get(0),
+                )
+                .map_err(|e| format!("Could not inspect generated image history: {e}"))?;
+            if !has_result_index {
+                tx.execute_batch(
+                    "ALTER TABLE run_images ADD COLUMN result_index INTEGER;
+                     CREATE UNIQUE INDEX run_images_result_index ON run_images(run_id, result_index);",
+                )
+                .map_err(|e| format!("Could not upgrade generated image history: {e}"))?;
+            }
+        }
+        if current < SCHEMA_VERSION {
+            tx.pragma_update(None, "user_version", SCHEMA_VERSION)
                 .map_err(|e| format!("Could not finish library migration: {e}"))?;
         }
         tx.commit()
@@ -248,4 +299,198 @@ pub fn put_thumbnail(
         params![path, size, modified, data],
     ).map_err(|e| format!("Could not save thumbnail cache: {e}"))?;
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::workspace;
+
+    #[test]
+    fn repairs_v4_missing_prompt_folders_without_losing_prompts() {
+        let temp = tempfile::tempdir().unwrap();
+        let mut db = open(temp.path()).unwrap();
+        set_setting(&db, "language", "ja").unwrap();
+        workspace::save_prompt(&mut db, "/a", "kept", "cover", Some(512), Some(512), true).unwrap();
+        let id = workspace::prompts(&db, "/a").unwrap()[0].id.clone();
+        workspace::attach_prompt(&db, "/b", &id).unwrap();
+        db.execute_batch("DROP TABLE prompt_folders; PRAGMA user_version = 4;")
+            .unwrap();
+        drop(db);
+
+        let db = open(temp.path()).unwrap();
+        let version: u32 = db
+            .pragma_query_value(None, "user_version", |row| row.get(0))
+            .unwrap();
+        assert_eq!(version, SCHEMA_VERSION);
+        let prompt = workspace::prompts(&db, "/a").unwrap().remove(0);
+        assert_eq!(prompt.id, id);
+        assert_eq!(prompt.body, "kept");
+        assert_eq!(prompt.filename_hint, "cover");
+        assert!(prompt.shared && prompt.in_folder);
+        assert_eq!(get_setting(&db, "language").unwrap().as_deref(), Some("ja"));
+        assert!(!workspace::prompt_available(&db, "/b", &id).unwrap());
+        drop(db);
+
+        let db = open(temp.path()).unwrap();
+        assert!(workspace::prompt_available(&db, "/a", &id).unwrap());
+    }
+
+    #[test]
+    fn preserves_existing_v4_prompt_folder_associations() {
+        let temp = tempfile::tempdir().unwrap();
+        let mut db = open(temp.path()).unwrap();
+        workspace::save_prompt(&mut db, "/a", "shared", "", None, None, true).unwrap();
+        let id = workspace::prompts(&db, "/a").unwrap()[0].id.clone();
+        workspace::attach_prompt(&db, "/b", &id).unwrap();
+        db.pragma_update(None, "user_version", 4).unwrap();
+        drop(db);
+
+        let db = open(temp.path()).unwrap();
+        assert!(workspace::prompt_available(&db, "/a", &id).unwrap());
+        assert!(workspace::prompt_available(&db, "/b", &id).unwrap());
+    }
+
+    #[test]
+    fn failed_prompt_folder_repair_rolls_back() {
+        let temp = tempfile::tempdir().unwrap();
+        let db = open(temp.path()).unwrap();
+        db.execute_batch("DROP TABLE prompt_folders; DROP TABLE prompts; PRAGMA user_version = 4;")
+            .unwrap();
+        drop(db);
+
+        assert!(open(temp.path()).is_err());
+        let db = Connection::open(temp.path().join("library.sqlite3")).unwrap();
+        let version: u32 = db
+            .pragma_query_value(None, "user_version", |row| row.get(0))
+            .unwrap();
+        assert_eq!(version, 4);
+        let table_exists: bool = db
+            .query_row(
+                "SELECT EXISTS(SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'prompt_folders')",
+                [],
+                |row| row.get(0),
+            )
+            .unwrap();
+        assert!(!table_exists);
+    }
+
+    #[test]
+    fn upgrades_legacy_run_tables_without_losing_history() {
+        let temp = tempfile::tempdir().unwrap();
+        let mut db = open(temp.path()).unwrap();
+        workspace::save_prompt(&mut db, "/a", "saved prompt", "", None, None, false).unwrap();
+        let prompt_id = workspace::prompts(&db, "/a").unwrap()[0].id.clone();
+        let run_id =
+            workspace::start_run(&db, "/a", "saved request", "", None, None, 5, None).unwrap();
+        workspace::finish_run(&db, &run_id, None).unwrap();
+        workspace::save_run_image(&mut db, &run_id, 0, "/a/one.png").unwrap();
+        workspace::save_run_image(&mut db, &run_id, 1, "/a/two.png").unwrap();
+        db.execute_batch(
+            "ALTER TABLE runs DROP COLUMN prompt_id;
+             ALTER TABLE run_images RENAME TO newer_run_images;
+             CREATE TABLE run_images (
+                 run_id TEXT NOT NULL, image_id TEXT NOT NULL, path TEXT NOT NULL,
+                 PRIMARY KEY (run_id, image_id)
+             ) WITHOUT ROWID;
+             INSERT INTO run_images (run_id, image_id, path)
+                 SELECT run_id, image_id, path FROM newer_run_images;
+             DROP TABLE newer_run_images;
+             PRAGMA user_version = 5;",
+        )
+        .unwrap();
+        drop(db);
+
+        let mut db = open(temp.path()).unwrap();
+        let history = workspace::history(&db, "/a").unwrap();
+        assert_eq!(history.len(), 1);
+        assert_eq!(history[0].prompt, "saved request");
+        assert_eq!(history[0].images.len(), 2);
+        let mut paths: Vec<_> = history[0]
+            .images
+            .iter()
+            .map(|image| image.path.as_str())
+            .collect();
+        paths.sort_unstable();
+        assert_eq!(paths, ["/a/one.png", "/a/two.png"]);
+        let unknown: u32 = db
+            .query_row(
+                "SELECT COUNT(*) FROM run_images WHERE result_index IS NULL",
+                [],
+                |row| row.get(0),
+            )
+            .unwrap();
+        assert_eq!(unknown, 2);
+        workspace::start_run(&db, "/a", "new", "", None, None, 1, Some(&prompt_id)).unwrap();
+        workspace::save_run_image(&mut db, &run_id, 2, "/a/three.png").unwrap();
+        assert!(workspace::result_saved(&db, &run_id, 2).unwrap());
+        assert!(workspace::save_run_image(&mut db, &run_id, 2, "/a/duplicate.png").is_err());
+        drop(db);
+        let history = workspace::history(&open(temp.path()).unwrap(), "/a").unwrap();
+        assert_eq!(
+            history
+                .iter()
+                .find(|run| run.id == run_id)
+                .unwrap()
+                .images
+                .len(),
+            3
+        );
+    }
+
+    #[test]
+    fn failed_run_table_repair_rolls_back_all_changes() {
+        let temp = tempfile::tempdir().unwrap();
+        let db = open(temp.path()).unwrap();
+        db.execute_batch(
+            "ALTER TABLE runs DROP COLUMN prompt_id;
+             DROP TABLE run_images;
+             PRAGMA user_version = 5;",
+        )
+        .unwrap();
+        drop(db);
+
+        assert!(open(temp.path()).is_err());
+        let db = Connection::open(temp.path().join("library.sqlite3")).unwrap();
+        let version: u32 = db
+            .pragma_query_value(None, "user_version", |row| row.get(0))
+            .unwrap();
+        let prompt_id_exists: bool = db
+            .query_row(
+                "SELECT EXISTS(SELECT 1 FROM pragma_table_info('runs') WHERE name = 'prompt_id')",
+                [],
+                |row| row.get(0),
+            )
+            .unwrap();
+        assert_eq!(version, 5);
+        assert!(!prompt_id_exists);
+    }
+
+    #[test]
+    fn upgrades_combined_legacy_v4_schema() {
+        let temp = tempfile::tempdir().unwrap();
+        let mut db = open(temp.path()).unwrap();
+        workspace::save_prompt(&mut db, "/a", "saved", "", None, None, false).unwrap();
+        let prompt_id = workspace::prompts(&db, "/a").unwrap()[0].id.clone();
+        db.execute_batch(
+            "DROP TABLE prompt_folders;
+             ALTER TABLE runs DROP COLUMN prompt_id;
+             DROP TABLE run_images;
+             CREATE TABLE run_images (
+                 run_id TEXT NOT NULL, image_id TEXT NOT NULL, path TEXT NOT NULL,
+                 PRIMARY KEY (run_id, image_id)
+             ) WITHOUT ROWID;
+             PRAGMA user_version = 4;",
+        )
+        .unwrap();
+        drop(db);
+
+        let mut db = open(temp.path()).unwrap();
+        assert!(workspace::prompt_available(&db, "/a", &prompt_id).unwrap());
+        let run_id =
+            workspace::start_run(&db, "/a", "new", "", None, None, 1, Some(&prompt_id)).unwrap();
+        workspace::finish_run(&db, &run_id, None).unwrap();
+        workspace::save_run_image(&mut db, &run_id, 0, "/a/new.png").unwrap();
+        assert_eq!(workspace::history(&db, "/a").unwrap()[0].images.len(), 1);
+    }
 }

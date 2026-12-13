@@ -1,6 +1,6 @@
 {
   "$schema": "https://schema.tauri.app/config/2",
-  "productName": "Assets Builder",
+  "productName": "Asset Rich",
   "version": "0.1.0",
   "identifier": "io.github.devrei.assetsbuilder",
   "build": {
@@ -10,7 +10,7 @@
     "withGlobalTauri": true,
     "windows": [
       {
-        "title": "Assets Builder",
+        "title": "Asset Rich",
         "width": 1200,
         "height": 800,
         "minWidth": 760,
