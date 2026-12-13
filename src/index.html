@@ -1,0 +1,123 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Assets Builder</title>
+  <link rel="stylesheet" href="styles.css">
+  <script type="module" src="main.js"></script>
+</head>
+<body>
+  <div class="shell">
+    <aside class="sidebar">
+      <div class="brand"><span class="brand-mark">A</span><div><strong>Assets Builder</strong><small data-i18n="creativeLibrary">Your creative library</small></div></div>
+      <nav aria-label="Workspace" data-i18n-aria="workspace">
+        <button class="nav active" data-page="library" aria-current="page" data-i18n="library">Library</button>
+        <button class="nav" data-page="review"><span data-i18n="review">Review</span> <span id="review-count"></span></button>
+        <button class="nav" data-page="settings" data-i18n="settings">Settings</button>
+      </nav>
+      <div class="preferences">
+        <label for="language" data-i18n="language">Language</label>
+        <select id="language"><option value="en">English</option><option value="es-MX">Español (México)</option><option value="tl">Tagalog</option><option value="ko">한국어</option><option value="hi">हिन्दी</option><option value="zh-CN">中文（简体）</option><option value="ja">日本語</option></select>
+        <label for="theme" data-i18n="theme">Theme</label>
+        <select id="theme"><option value="light" data-i18n="light">Light</option><option value="dark" data-i18n="dark">Dark</option></select>
+      </div>
+      <div class="sidebar-note"><span data-i18n="ideasWorthKeeping">Made for ideas worth keeping.</span><br><span data-i18n="filesLocal">Files stay on your computer.</span></div>
+    </aside>
+    <main>
+      <div id="notice" class="notice" role="status" aria-live="polite" hidden></div>
+      <section id="library" class="page">
+        <header class="page-header"><div><p class="eyebrow" data-i18n="yourCollection">YOUR COLLECTION</p><h1 data-i18n="imageLibrary">Image library</h1><p data-i18n="libraryIntro">All your visual ideas, in one place.</p></div><button id="choose-folder" class="primary" data-i18n="chooseFolder">Choose folder</button></header>
+        <div class="folder-bar"><span id="folder-name">No folder selected</span><button id="refresh" class="text-button" data-i18n="refresh">Refresh</button></div>
+        <div class="library-layout">
+        <div class="library-images">
+        <div class="toolbar">
+          <label class="search"><span class="sr-only" data-i18n="searchLabel">Search filenames and tags</span><input id="search" type="search" placeholder="Search by name or tag" data-i18n-placeholder="searchPlaceholder"></label>
+          <label><span class="sr-only" data-i18n="sortImages">Sort images</span><select id="sort"><option value="newest" data-i18n="newest">Newest created</option><option value="oldest" data-i18n="oldest">Oldest created</option><option value="name" data-i18n="nameSort">Name A–Z</option></select></label>
+          <label class="check"><input id="favorites-only" type="checkbox"><span data-i18n="favoritesOnly">Favorites only</span></label>
+        </div>
+        <p id="library-count" class="muted"></p>
+        <div id="gallery" class="gallery"></div>
+        <div id="empty" class="empty"><div class="empty-icon">✳</div><h2>Your gallery starts here</h2><p>Choose an image folder to browse your collection.</p></div>
+        <button id="more" class="secondary more" data-i18n="loadMore" hidden>Load more</button>
+        </div>
+        <div id="folder-workspace" hidden>
+          <form id="generate-form" class="panel form-panel workspace-form">
+            <h2 data-i18n="folderPrompts">Folder prompts</h2>
+            <label for="saved-prompts" data-i18n="savedPrompts">Saved prompts</label>
+            <select id="saved-prompts"><option value="" data-i18n="newPrompt">New prompt</option></select>
+            <button type="button" class="secondary" id="attach-prompt" data-i18n="addToFolder" hidden>Add to this folder</button>
+            <label for="prompt" data-i18n="describeImage">Describe your image</label>
+            <textarea id="prompt" rows="4" maxlength="20000" required placeholder="A hand-painted illustration of a cozy garden greenhouse..." data-i18n-placeholder="promptPlaceholder"></textarea>
+            <label for="filename-hint" data-i18n="filenameHint">Filename context (optional; prompt only)</label>
+            <input id="filename-hint" maxlength="255">
+            <fieldset class="size-options"><legend data-i18n="targetSize">Target size</legend>
+              <label><input type="radio" name="size" value="" checked> <span data-i18n="noTarget">No target</span></label>
+              <label><input type="radio" name="size" value="512x512"> 512×512</label>
+              <label><input type="radio" name="size" value="1024x1024"> 1024×1024</label>
+              <label><input type="radio" name="size" value="1200x630"> 1200×630</label>
+              <label><input type="radio" name="size" value="1920x1080"> 1920×1080</label>
+              <label><input type="radio" name="size" value="1080x1920"> 1080×1920</label>
+            </fieldset>
+            <p class="help" data-i18n="targetHelp">The target is added to the prompt; exact dimensions require resizing after review.</p>
+            <label class="check"><input id="share-prompt" type="checkbox"><span data-i18n="sharePrompt">Allow this prompt to be added to other folders</span></label>
+            <button type="button" id="save-prompt" class="secondary" data-i18n="saveNewPrompt">Save as new prompt</button>
+            <label for="count" data-i18n="numberOfImages">Number of images</label>
+            <select id="count"><option value="1" data-i18n="oneTrial">1 image — try an idea</option><option value="5" data-i18n="fiveBatch">5 images — explore a batch</option></select>
+            <p class="help" data-i18n="generationPrivacy">Uses your style guide and OpenAI API key from Settings. Your prompt and style guide are sent to OpenAI. API charges apply.</p>
+            <button type="submit" class="primary" id="generate-button">Generate image</button>
+          </form>
+          <details class="panel history-panel"><summary data-i18n="runHistory">Run history</summary><div id="run-history"></div></details>
+        </div>
+        </div>
+      </section>
+      <section id="image-detail" class="page" hidden>
+        <button type="button" id="back-to-library" class="text-button back-button" data-i18n="backToLibrary">← Back to library</button>
+        <header class="page-header"><div><p class="eyebrow" data-i18n="yourCollection">YOUR COLLECTION</p><h1 id="image-title" tabindex="-1">Image details</h1><p id="image-path"></p></div></header>
+        <div class="detail-layout">
+          <div class="detail-preview"><img id="image-preview" alt=""></div>
+          <form id="image-form" class="panel form-panel">
+            <h2 data-i18n="imageDetails">Image details</h2>
+            <p id="image-created" class="help"></p>
+            <label for="tags"><span data-i18n="tags">Tags</span> <span class="muted" data-i18n="commaSeparated">(comma separated)</span></label>
+            <input id="tags" maxlength="1830" placeholder="illustration, food, warm" data-i18n-placeholder="tagsPlaceholder">
+            <label class="check"><input id="favorite" type="checkbox"><span data-i18n="addFavorite">Add to favorites</span></label>
+            <p id="image-error" class="detail-error" role="alert" hidden></p>
+            <button class="primary" data-i18n="saveDetails">Save details</button>
+          </form>
+        </div>
+      </section>
+      <section id="review" class="page" hidden>
+        <header class="page-header"><div><p class="eyebrow" data-i18n="yourResults">YOUR RESULTS</p><h1 data-i18n="reviewImages">Review images</h1><p data-i18n="reviewIntro">Select what you want to keep, then save it to a folder.</p></div></header>
+        <p class="help" data-i18n="temporaryResults">Results are temporary until saved. Generating again or closing the app will discard them.</p>
+        <div id="results" class="gallery results"></div>
+        <div id="results-empty" class="empty"><div class="empty-icon">✳</div><h2 data-i18n="nothingToReview">Nothing to review yet</h2><p data-i18n="generateToReview">Generate an image to see it here.</p></div>
+        <p id="review-folder" class="help"></p>
+        <label id="resize-option" class="check" hidden><input id="resize-results" type="checkbox"><span data-i18n="resizeWithPadding">Resize to target with transparent padding</span></label>
+        <button id="save-selected" class="primary" data-i18n="saveSelected" hidden>Save selected images</button>
+      </section>
+      <section id="settings" class="page" hidden>
+        <header class="page-header"><div><p class="eyebrow" data-i18n="makeItYours">MAKE IT YOURS</p><h1 data-i18n="settings">Settings</h1><p data-i18n="settingsIntro">Set a visual direction and connect your account.</p></div></header>
+        <div class="panel form-panel">
+          <h2 data-i18n="aiReview">AI image review</h2>
+          <label for="review-mode" data-i18n="reviewMode">When to review images</label>
+          <select id="review-mode"><option value="manual" data-i18n="reviewManual">Only when I ask</option><option value="automatic" data-i18n="reviewAutomatic">Automatically after generation</option></select>
+          <p class="help" data-i18n="reviewPrivacy">Each review sends the generated image and prompt to OpenAI and incurs an additional API charge. Suggestions may be wrong; you decide whether to use them.</p>
+        </div>
+        <form id="style-form" class="panel form-panel">
+          <h2 data-i18n="styleGuide">Style guide</h2><p class="help" data-i18n="styleHelp">Optional. Added to each image prompt.</p>
+          <label for="style" data-i18n="visualDirection">Your visual direction</label><textarea id="style" rows="5" maxlength="4000" placeholder="Soft colors, simple shapes, and a warm, playful feel." data-i18n-placeholder="stylePlaceholder"></textarea>
+          <button class="secondary" data-i18n="saveStyle">Save style guide</button>
+        </form>
+        <form id="key-form" class="panel form-panel">
+          <h2 data-i18n="openaiKey">OpenAI API key</h2><p id="key-status" class="help">Checking secure storage…</p>
+          <label for="key" data-i18n="apiKey">API key</label><input id="key" type="password" autocomplete="off" placeholder="Enter your API key" data-i18n-placeholder="enterKey">
+          <div class="actions"><button class="secondary" data-i18n="saveKey">Save key</button><button type="button" class="text-button" id="remove-key" data-i18n="removeKey">Remove saved key</button></div>
+          <p class="help" data-i18n="keyHelp">Stored in your operating system’s credential store, not in this project. The gallery works without a key.</p>
+          <p class="help" data-i18n="translationNotice">Translations are AI-generated and have not been professionally reviewed. System dialogs and technical errors may remain in their original language.</p>
+        </form>
+      </section>
+    </main>
+  </div>
+</body>
+</html>
