@@ -1,4 +1,4 @@
-# Assets Builder
+# Asset Rich
 
 A small desktop workspace for browsing local images and making new ones. Browse
 an existing folder, add tags and favorites, and optionally generate images
@@ -7,7 +7,7 @@ HTML, CSS, and JavaScript. The separate landing page is in [`site/`](site/).
 
 ## Project status
 
-Assets Builder is an early development project, not a finished release.
+Asset Rich is an early development project, not a finished release.
 There are no signed installers yet. Development validation so far has been on
 macOS; Windows and Linux have not been verified.
 
@@ -28,8 +28,9 @@ npm ci
 npm run tauri dev
 ```
 
-The gallery works without an API key. Image generation and AI review require
-your own OpenAI API key and a billed API account.
+The gallery works without an API key. Image generation and AI review are off
+by default; enable them in Settings to use your own OpenAI API key and a billed
+API account.
 
 To build locally, use `npm run tauri build`. Distribution builds may require
 platform-specific signing and prerequisites.
@@ -43,7 +44,13 @@ platform-specific signing and prerequisites.
 2. Select an image to view its details on a separate screen and edit its tags
    and favorite status. Files aren't moved, renamed, or edited. Images over
    20 MB are listed but cannot be previewed.
-3. Optionally add an OpenAI API key and a reusable style guide in Settings.
+   To suggest tags for one image, install and start [Ollama](https://ollama.com/),
+   then run `ollama pull lfm3-omni:2b`. Select **Suggest tags with Ollama**,
+   review or edit the English suggestions, and save the details. This uses
+   the local Ollama server at `127.0.0.1:11434`, not OpenAI. Suggestions
+   can be inaccurate and are not saved automatically.
+3. Optionally enable OpenAI image generation and review in Settings, then add
+   an OpenAI API key and a reusable style guide.
    In the folder view, write a prompt or select a saved one. Prompts are local
    to their folder unless you allow them to be added to other folders; choose
    a shared prompt in another folder and add it before using it there.
@@ -59,13 +66,16 @@ platform-specific signing and prerequisites.
 
 Generated results exist only in the current session until saved. Save any
 images you want to keep before generating again or closing the app.
+Disabling OpenAI hides its controls without deleting saved prompts, run
+history, settings, or the API key. Unsaved results remain in the current
+session and become accessible again if OpenAI is re-enabled.
 The size buttons add a target to the prompt, not the API's actual output
 dimensions. After review, you can optionally resize to that target with
 transparent padding; enlarging may reduce quality. The optional filename
 context is sent as prompt text and does not change saved filenames.
 
 If macOS reports a Keychain authentication error, unlock the **login**
-keychain in Keychain Access and allow Assets Builder access if prompted.
+keychain in Keychain Access and allow Asset Rich access if prompted.
 The keychain password is usually your Mac login password, but it can be
 different. Restart the app and check Settings again. Do not enter your OpenAI
 API key into a macOS password prompt or share either password.
@@ -77,6 +87,11 @@ Korean, Hindi, Simplified Chinese (Mandarin), and Japanese, with light and dark
 themes. Use the language and theme selectors to switch; each surface saves its
 own preferences locally. Desktop preferences are stored in SQLite, while the
 landing page uses browser storage.
+
+The desktop app also offers Sage (the default), Neutral gray, and Cool slate
+palettes. The palette and light/dark theme can be selected independently.
+Image previews have a contrasting frame; this does not change the image files.
+The palette selector is not available on the landing page.
 
 Translations were generated with a local AI model and have not been
 professionally reviewed. User-provided content is not translated. System
@@ -107,6 +122,16 @@ place as a backup; later changes are saved only to SQLite. Existing SQLite
 libraries are upgraded transactionally, preserving settings, image details
 (including records for missing files), and cached thumbnails. Close older app
 versions before upgrading and do not use them against the same library.
+If an older library is missing its prompt-folder table, the upgrade restores
+each saved prompt's original folder. Links to other folders cannot be
+recovered if that table is missing; shared prompts can be added there again.
+Older saved run images remain in history even if their original result positions
+were not recorded.
+
+When you ask for tag suggestions, the selected image is resized and sent to
+the Ollama server on this computer; filenames and existing tags are not sent.
+Ollama and its model must be installed separately, and the model download
+requires an internet connection.
 
 When you generate, the prompt, size and filename context (if supplied), and
 saved style guide are sent to OpenAI using
@@ -126,8 +151,9 @@ The gallery loads thumbnails in pages and caches them in SQLite. The cache can
 grow as more images and folders are viewed. Images are rescanned when the
 library is refreshed; search and sorting run on the loaded list, so very large
 libraries can still take time. Symlinks are not followed. Tags and favorites
-are local to this app, not embedded in image files. The app does not provide
-scheduling, AI tagging, synchronization, image editing, or publishing.
+are local to this app, not embedded in image files. AI tag suggestions are
+available one image at a time; the app does not provide bulk tagging,
+synchronization, image editing, or publishing.
 
 ## Develop
 
@@ -146,6 +172,11 @@ keeps browser preference handling in `site/preferences.js`.
 
 Open `site/index.html` to preview the landing page, which links to separate
 Technology and FAQ pages. It is a static website, not the desktop app.
+Its canonical URLs, social-preview metadata, and `site/sitemap.xml` assume
+`site/` is published at `https://devrei.github.io/assets-builder/`; update
+them if the address changes. Social previews use the English metadata and
+`site/social-preview.png`. Its editable source is `site/social-preview.svg`;
+regenerate the PNG with `rsvg-convert -o site/social-preview.png site/social-preview.svg`.
 
 ## Contributing
 

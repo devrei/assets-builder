@@ -18,6 +18,7 @@ use walkdir::WalkDir;
 
 const KEY_SERVICE: &str = "io.github.devrei.assetsbuilder";
 const MAX_IMAGE_BYTES: u64 = 20 * 1024 * 1024;
+const TAG_MODEL: &str = "lfm3-omni:2b";
 
 #[derive(Clone, Default, Serialize, Deserialize)]
 #[serde(default)]
@@ -44,7 +45,9 @@ struct Settings {
     style_guide: String,
     language: String,
     theme: String,
+    palette: String,
     review_mode: String,
+    openai_enabled: String,
 }
 
 #[derive(Serialize)]
@@ -81,12 +84,19 @@ fn settings(state: State<'_, AppState>) -> Result<Settings, String> {
         .db
         .lock()
         .map_err(|_| "Library database is unavailable")?;
+    load_settings(&db)
+}
+
+fn load_settings(db: &Connection) -> Result<Settings, String> {
     Ok(Settings {
-        folder: storage::get_setting(&db, "folder")?,
-        style_guide: storage::get_setting(&db, "style_guide")?.unwrap_or_default(),
-        language: storage::get_setting(&db, "language")?.unwrap_or_else(|| "en".into()),
-        theme: storage::get_setting(&db, "theme")?.unwrap_or_else(|| "light".into()),
-        review_mode: storage::get_setting(&db, "review_mode")?.unwrap_or_else(|| "manual".into()),
+        folder: storage::get_setting(db, "folder")?,
+        style_guide: storage::get_setting(db, "style_guide")?.unwrap_or_default(),
+        language: storage::get_setting(db, "language")?.unwrap_or_else(|| "en".into()),
+        theme: storage::get_setting(db, "theme")?.unwrap_or_else(|| "light".into()),
+        palette: storage::get_setting(db, "palette")?.unwrap_or_else(|| "sage".into()),
+        review_mode: storage::get_setting(db, "review_mode")?.unwrap_or_else(|| "manual".into()),
+        openai_enabled: storage::get_setting(db, "openai_enabled")?
+            .unwrap_or_else(|| "false".into()),
     })
 }
 
@@ -103,7 +113,9 @@ fn store_preference(db: &Connection, key: &str, value: &str) -> Result<(), Strin
     let valid = match key {
         "language" => ["en", "es-MX", "tl", "ko", "hi", "zh-CN", "ja"].contains(&value),
         "theme" => ["light", "dark"].contains(&value),
+        "palette" => ["sage", "neutral", "slate"].contains(&value),
         "review_mode" => ["manual", "automatic"].contains(&value),
+        "openai_enabled" => ["true", "false"].contains(&value),
         _ => false,
     };
     if !valid {
@@ -298,6 +310,96 @@ async fn image_data(state: State<'_, AppState>, path: String) -> Result<String, 
     })
     .await
     .map_err(|e| format!("Could not read image: {e}"))?
+}
+
+#[derive(Deserialize)]
+struct OllamaResponse {
+    response: String,
+}
+
+#[derive(Deserialize)]
+struct SuggestedTags {
+    tags: Vec<String>,
+}
+
+fn parse_suggested_tags(content: &str) -> Result<Vec<String>, String> {
+    let response: SuggestedTags = serde_json::from_str(content)
+        .map_err(|e| format!("Ollama returned invalid tag suggestions: {e}"))?;
+    if response.tags.is_empty() || response.tags.len() > 30 {
+        return Err("Ollama returned an invalid number of tag suggestions.".into());
+    }
+    let mut tags = Vec::new();
+    for tag in response.tags {
+        let tag = tag.trim();
+        if tag.is_empty() || tag.chars().count() > 60 || tag.contains(',') {
+            return Err("Ollama returned an invalid tag suggestion.".into());
+        }
+        if !tags
+            .iter()
+            .any(|existing: &String| existing.eq_ignore_ascii_case(tag))
+        {
+            tags.push(tag.to_string());
+        }
+    }
+    Ok(tags)
+}
+
+#[tauri::command]
+async fn suggest_tags(state: State<'_, AppState>, path: String) -> Result<Vec<String>, String> {
+    let path = permitted_image(&state, &path)?;
+    let bytes = tauri::async_runtime::spawn_blocking(move || {
+        let metadata = fs::metadata(&path).map_err(|e| format!("Could not read image: {e}"))?;
+        if metadata.len() > MAX_IMAGE_BYTES {
+            return Err("Image exceeds the 20 MB preview limit.".to_string());
+        }
+        let reader = image::ImageReader::open(&path)
+            .map_err(|e| format!("Could not open image: {e}"))?
+            .with_guessed_format()
+            .map_err(|e| format!("Could not identify image: {e}"))?;
+        let image = reader
+            .decode()
+            .map_err(|e| format!("Could not decode image: {e}"))?;
+        let mut output = Cursor::new(Vec::new());
+        image
+            .thumbnail(768, 768)
+            .write_to(&mut output, image::ImageFormat::Png)
+            .map_err(|e| format!("Could not prepare image: {e}"))?;
+        Ok(output.into_inner())
+    })
+    .await
+    .map_err(|e| format!("Could not prepare image: {e}"))??;
+    let client = reqwest::Client::builder()
+        .no_proxy()
+        .redirect(reqwest::redirect::Policy::none())
+        .timeout(std::time::Duration::from_secs(300))
+        .build()
+        .map_err(|e| format!("Could not start Ollama request: {e}"))?;
+    let response = client.post("http://127.0.0.1:11434/api/generate")
+        .json(&serde_json::json!({
+            "model": TAG_MODEL,
+            "prompt": "Identify the visible subject and useful visual attributes in this image. Return only a JSON object with a tags array of 3 to 8 short, lowercase English search tags. Be specific where clear; do not guess details you cannot see.",
+            "images": [STANDARD.encode(bytes)],
+            "stream": false,
+            "format": "json",
+            "options": { "temperature": 0.2, "num_predict": 256 }
+        }))
+        .send().await.map_err(|e| format!("Could not reach local Ollama. Start Ollama and install {TAG_MODEL}: {e}"))?;
+    let status = response.status();
+    if !status.is_success() {
+        let body: serde_json::Value = response
+            .json()
+            .await
+            .map_err(|e| format!("Ollama returned {status}; could not read error: {e}"))?;
+        let message = body["error"]
+            .as_str()
+            .unwrap_or("No error details provided.");
+        return Err(format!("Ollama returned {status}: {message}"));
+    }
+    let result: OllamaResponse = response
+        .json()
+        .await
+        .map_err(|e| format!("Could not read Ollama response: {e}"))?;
+    parse_suggested_tags(&result.response)
 }
 
 #[tauri::command]
@@ -1026,21 +1128,48 @@ mod tests {
     }
 
     #[test]
+    fn suggested_tags_are_validated_and_deduplicated() {
+        assert_eq!(
+            parse_suggested_tags(r#"{"tags":[" Apple ", "apple", "red fruit"]}"#).unwrap(),
+            vec!["Apple", "red fruit"]
+        );
+        for invalid in [
+            r#"{"tags":[]}"#,
+            r#"{"tags":["a,b"]}"#,
+            r#"{"tags":[" "]}"#,
+            "not json",
+        ] {
+            assert!(parse_suggested_tags(invalid).is_err());
+        }
+    }
+
+    #[test]
     fn preferences_are_validated_and_persisted() {
         let temp = tempfile::tempdir().unwrap();
         let db = storage::open(temp.path()).unwrap();
+        assert_eq!(load_settings(&db).unwrap().palette, "sage");
+        assert_eq!(load_settings(&db).unwrap().openai_enabled, "false");
         for language in ["en", "es-MX", "tl", "ko", "hi", "zh-CN", "ja"] {
             store_preference(&db, "language", language).unwrap();
         }
         store_preference(&db, "language", "es-MX").unwrap();
         store_preference(&db, "theme", "dark").unwrap();
+        for palette in ["sage", "neutral", "slate"] {
+            store_preference(&db, "palette", palette).unwrap();
+            assert_eq!(load_settings(&db).unwrap().palette, palette);
+        }
         store_preference(&db, "review_mode", "automatic").unwrap();
+        store_preference(&db, "openai_enabled", "true").unwrap();
         assert!(store_preference(&db, "language", "unsupported").is_err());
         assert!(store_preference(&db, "theme", "unknown").is_err());
+        assert!(store_preference(&db, "palette", "unknown").is_err());
         assert!(store_preference(&db, "review_mode", "unknown").is_err());
+        assert!(store_preference(&db, "openai_enabled", "yes").is_err());
         assert!(store_preference(&db, "folder", "invalid").is_err());
         drop(db);
         let db = storage::open(temp.path()).unwrap();
+        assert_eq!(load_settings(&db).unwrap().palette, "slate");
+        assert_eq!(load_settings(&db).unwrap().openai_enabled, "true");
         assert_eq!(
             storage::get_setting(&db, "language").unwrap().as_deref(),
             Some("es-MX")
@@ -1504,6 +1633,7 @@ pub fn run() {
             choose_folder,
             list_images,
             image_data,
+            suggest_tags,
             thumbnail_data,
             update_image,
             list_prompts,
@@ -1515,5 +1645,5 @@ pub fn run() {
             save_images
         ])
         .run(tauri::generate_context!())
-        .expect("error while running Assets Builder");
+        .expect("error while running Asset Rich");
 }

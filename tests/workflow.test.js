@@ -19,7 +19,7 @@ test("gallery, tagging, and five-image review workflow", async () => {
   window.__TAURI__ = { core: { invoke: async (command, args) => {
     calls.push({ command, args });
     switch (command) {
-      case "settings": return { folder: null, style_guide: "", language: "en", theme: "light", review_mode: "manual" };
+      case "settings": return { folder: null, style_guide: "", language: "en", theme: "light", palette: "sage", review_mode: "manual", openai_enabled: "false" };
       case "key_status":
         if (rejectKeyStatus) throw new Error("credential access denied");
         return keyExists;
@@ -65,6 +65,30 @@ test("gallery, tagging, and five-image review workflow", async () => {
   const submit = (selector) => $(selector).dispatchEvent(new window.Event("submit", { bubbles: true, cancelable: true }));
 
   await flush();
+  assert.equal(window.document.documentElement.dataset.palette, "sage");
+  assert.equal($("#openai-enabled").checked, false);
+  assert.equal($("#openai-settings").hidden, true);
+  assert.equal($('[data-page="review"]').hidden, true);
+  assert.equal(calls.some((call) => call.command === "key_status"), false);
+  $("#choose-folder").click();
+  await flush();
+  assert.equal($("#folder-workspace").hidden, true);
+  submit("#generate-form");
+  await flush();
+  assert.equal(calls.some((call) => call.command === "generate"), false);
+  rejectPreference = true;
+  $("#openai-enabled").click();
+  await flush();
+  assert.equal($("#openai-enabled").checked, false);
+  assert.equal($("#openai-settings").hidden, true);
+  assert.match($("#notice").textContent, /storage unavailable/);
+  rejectPreference = false;
+  $("#openai-enabled").click();
+  await flush();
+  assert.equal($("#openai-settings").hidden, false);
+  assert.equal($('[data-page="review"]').hidden, false);
+  assert.equal($("#folder-workspace").hidden, false);
+  assert.deepEqual(calls.filter((call) => call.command === "save_preference").at(-1).args, { key: "openai_enabled", value: "true" });
   rejectKeyStatus = true;
   $("#key").value = "test-key";
   submit("#key-form");
@@ -97,19 +121,39 @@ test("gallery, tagging, and five-image review workflow", async () => {
   await flush();
   assert.equal(window.document.documentElement.dataset.theme, "dark");
   assert.deepEqual(calls.filter((call) => call.command === "save_preference").map((call) => call.args),
-    [{ key: "language", value: "es-MX" }, { key: "theme", value: "dark" }]);
+    [{ key: "openai_enabled", value: "true" }, { key: "openai_enabled", value: "true" }, { key: "language", value: "es-MX" }, { key: "theme", value: "dark" }]);
+  $("#palette").value = "neutral";
+  $("#palette").dispatchEvent(new window.Event("change", { bubbles: true }));
+  await flush();
+  assert.equal(window.document.documentElement.dataset.palette, "neutral");
+  assert.equal(window.document.documentElement.dataset.theme, "dark");
+  assert.equal($("#tags").value, "fruit, red");
+  assert.deepEqual(calls.filter((call) => call.command === "save_preference").at(-1).args,
+    { key: "palette", value: "neutral" });
   rejectPreference = true;
+  $("#palette").value = "slate";
+  $("#palette").dispatchEvent(new window.Event("change", { bubbles: true }));
+  await flush();
+  assert.equal($("#palette").value, "neutral");
+  assert.equal(window.document.documentElement.dataset.palette, "neutral");
+  assert.match($("#notice").textContent, /storage unavailable/);
   $("#theme").value = "light";
   $("#theme").dispatchEvent(new window.Event("change", { bubbles: true }));
   await flush();
   assert.equal($("#theme").value, "dark");
   assert.match($("#notice").textContent, /storage unavailable/);
   rejectPreference = false;
+  $("#palette").value = "slate";
+  $("#palette").dispatchEvent(new window.Event("change", { bubbles: true }));
+  await flush();
+  assert.equal(window.document.documentElement.dataset.palette, "slate");
   for (const language of ["tl", "ko", "hi", "zh-CN", "ja", "es-MX"]) {
     $("#language").value = language;
     $("#language").dispatchEvent(new window.Event("change", { bubbles: true }));
     await flush();
     assert.equal(window.document.documentElement.lang, language);
+    assert.equal(window.document.documentElement.dataset.palette, "slate");
+    assert.equal(window.document.documentElement.dataset.theme, "dark");
     assert.equal($("#tags").value, "fruit, red");
     assert.equal($('[data-page="library"]').textContent, globalThis.assetsBuilderMessages[language].library);
   }
@@ -216,5 +260,121 @@ test("gallery, tagging, and five-image review workflow", async () => {
   assert.match($("#results").textContent, /review unavailable/);
   assert.match($("#results").textContent, /could not be saved to history: storage unavailable/);
   assert.equal($("#results").querySelectorAll(".review-feedback button").length, 4);
+  $('[data-page="settings"]').click();
+  $("#openai-enabled").click();
+  await flush();
+  assert.equal($("#folder-workspace").hidden, true);
+  assert.equal($('[data-page="review"]').hidden, true);
+  $("#openai-enabled").click();
+  await flush();
+  assert.equal($("#results").querySelectorAll(".review-feedback button").length, 4, "re-enabling preserves session results");
+  dom.window.close();
+});
+
+test("restores a saved palette and reports an invalid stored palette", async () => {
+  const html = await readFile(new URL("../src/index.html", import.meta.url), "utf8");
+  for (const [stored, expected] of [["slate", "slate"], ["invalid", "sage"]]) {
+    const dom = new JSDOM(html, { url: "http://localhost/" });
+    const { window } = dom;
+    window.__TAURI__ = { core: { invoke: async (command) => {
+      if (command === "settings") return { folder: null, style_guide: "", language: "en", theme: "dark", palette: stored, review_mode: "manual", openai_enabled: "false" };
+      if (command === "key_status") return false;
+      throw new Error(`Unexpected command: ${command}`);
+    } } };
+    globalThis.window = window;
+    globalThis.document = window.document;
+    await import(`../src/main.js?palette-${stored}`);
+    for (let i = 0; i < 10; i++) await new Promise(setImmediate);
+    assert.equal(window.document.documentElement.dataset.palette, expected);
+    assert.equal(window.document.querySelector("#palette").value, expected);
+    assert.equal(window.document.documentElement.dataset.theme, "dark");
+    const notice = window.document.querySelector("#notice");
+    assert.equal(notice.hidden, stored !== "invalid");
+    if (stored === "invalid") assert.equal(notice.classList.contains("error"), true);
+    dom.window.close();
+  }
+});
+
+test("restores OpenAI opt-in", async () => {
+  const html = await readFile(new URL("../src/index.html", import.meta.url), "utf8");
+  const dom = new JSDOM(html, { url: "http://localhost/" });
+  const { window } = dom;
+  const calls = [];
+  window.__TAURI__ = { core: { invoke: async (command) => {
+    calls.push(command);
+    if (command === "settings") return { folder: null, style_guide: "", language: "en", theme: "light", palette: "sage", review_mode: "manual", openai_enabled: "true" };
+    if (command === "key_status") return false;
+    throw new Error(`Unexpected command: ${command}`);
+  } } };
+  globalThis.window = window;
+  globalThis.document = window.document;
+  await import("../src/main.js?openai-restored");
+  for (let i = 0; i < 10; i++) await new Promise(setImmediate);
+  assert.equal(window.document.querySelector("#openai-enabled").checked, true);
+  assert.equal(window.document.querySelector("#openai-settings").hidden, false);
+  assert.ok(calls.includes("key_status"));
+  dom.window.close();
+});
+
+test("local tag suggestions preserve edits, require saving, and ignore stale results", async () => {
+  const html = await readFile(new URL("../src/index.html", import.meta.url), "utf8");
+  const dom = new JSDOM(html, { url: "http://localhost/" });
+  const { window } = dom;
+  const calls = [];
+  let resolveSuggestion;
+  let failSuggestion = false;
+  const images = [
+    { id: "1", path: "/images/apple.png", name: "apple.png", created: 1, tags: [], favorite: false },
+    { id: "2", path: "/images/pear.png", name: "pear.png", created: 1, tags: [], favorite: false },
+  ];
+  window.__TAURI__ = { core: { invoke: async (command, args) => {
+    calls.push({ command, args });
+    switch (command) {
+      case "settings": return { folder: null, style_guide: "", language: "en", theme: "light", palette: "sage", review_mode: "manual", openai_enabled: "false" };
+      case "choose_folder": return "/images";
+      case "list_images": return images;
+      case "list_prompts": case "run_history": return [];
+      case "thumbnail_data": case "image_data": return "data:image/png;base64,abc";
+      case "update_image": return null;
+      case "suggest_tags":
+        if (failSuggestion) throw new Error("Ollama unavailable");
+        return new Promise((resolve) => { resolveSuggestion = resolve; });
+      default: throw new Error(`Unexpected command: ${command}`);
+    }
+  } } };
+  window.confirm = () => true;
+  globalThis.window = window;
+  globalThis.document = window.document;
+  await import("../src/main.js?tag-suggestions");
+  const $ = (selector) => window.document.querySelector(selector);
+  const flush = async () => { for (let i = 0; i < 10; i++) await new Promise(setImmediate); };
+  await flush();
+  $("#choose-folder").click();
+  await flush();
+  window.document.querySelectorAll(".image-card")[0].click();
+  await flush();
+  $("#tags").value = "fruit";
+  $("#suggest-tags").click();
+  assert.equal($("#suggest-tags").disabled, true);
+  $("#tags").value = "fruit, red";
+  resolveSuggestion(["Fruit", "apple"]);
+  await flush();
+  assert.equal($("#tags").value, "fruit, red, apple");
+  assert.equal(calls.some((call) => call.command === "update_image"), false);
+  $("#image-form").dispatchEvent(new window.Event("submit", { bubbles: true, cancelable: true }));
+  await flush();
+  assert.deepEqual(calls.find((call) => call.command === "update_image").args.tags, ["fruit", "red", "apple"]);
+  $("#suggest-tags").click();
+  $("#back-to-library").click();
+  window.document.querySelectorAll(".image-card")[1].click();
+  await flush();
+  resolveSuggestion(["wrong image"]);
+  await flush();
+  assert.equal($("#tags").value, "");
+  failSuggestion = true;
+  $("#suggest-tags").click();
+  await flush();
+  assert.match($("#image-error").textContent, /Ollama unavailable/);
+  assert.equal($("#suggest-tags").disabled, false);
   dom.window.close();
 });

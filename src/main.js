@@ -5,7 +5,11 @@ import { createReviewResults } from "./components/review-results.js";
 
 const { invoke } = window.__TAURI__.core;
 const $ = (selector) => document.querySelector(selector);
-const state = { images: [], filtered: [], shown: 0, results: [], folder: null, prompts: [], history: [], runId: null, runFolder: null, runSize: null, runDraft: null, current: null, rendering: 0, generating: false, reviewing: 0, autoReviewing: false, page: "library", language: "en", theme: "light", review_mode: "manual", notice: null, keyStatus: { key: "checkingStorage", values: {} }, imageError: null };
+const state = { images: [], filtered: [], shown: 0, results: [], folder: null, prompts: [], history: [], runId: null, runFolder: null, runSize: null, runDraft: null, current: null, rendering: 0, generating: false, reviewing: 0, autoReviewing: false, page: "library", language: "en", theme: "light", palette: "sage", review_mode: "manual", openai_enabled: "false", notice: null, keyStatus: { key: "checkingStorage", values: {} }, imageError: null };
+const palettes = ["sage", "neutral", "slate"];
+let changingOpenAi = false;
+let imageView = 0;
+let suggestingTags = false;
 const t = (key, values) => translate(state.language, key, values);
 const { filterImages, renderLibraryText, showMore } = createGallery({ document, state, t, number, invoke, openImage });
 const { renderPrompts, renderHistory } = createWorkspace({ document, state, t, number, openImage });
@@ -74,7 +78,7 @@ function promptValues() {
 }
 
 async function loadWorkspace() {
-  $("#folder-workspace").hidden = !state.folder;
+  $("#folder-workspace").hidden = !state.folder || state.openai_enabled !== "true";
   if (!state.folder) return;
   const folder = state.folder;
   const [prompts, history] = await Promise.all([invoke("list_prompts"), invoke("run_history")]);
@@ -90,6 +94,7 @@ function number(value) {
 }
 
 async function openImage(image) {
+  imageView++;
   state.current = image;
   $("#image-title").textContent = image.name;
   $("#image-path").textContent = image.path;
@@ -137,11 +142,12 @@ function useSuggestedPrompt(prompt) {
 
 async function reviewResult(index, refreshHistory) {
   const result = state.results[index];
-  if (!result || result.reviewing || (state.autoReviewing && refreshHistory)) return;
+  if (changingOpenAi || state.openai_enabled !== "true" || !result || result.reviewing || (state.autoReviewing && refreshHistory)) return;
   const runId = state.runId;
   result.reviewing = true;
   result.error = null;
   state.reviewing++;
+  $("#openai-enabled").disabled = true;
   $("#generate-button").disabled = true;
   renderResults();
   try {
@@ -151,6 +157,7 @@ async function reviewResult(index, refreshHistory) {
   } finally {
     result.reviewing = false;
     state.reviewing--;
+    $("#openai-enabled").disabled = state.generating || state.reviewing > 0;
     $("#generate-button").disabled = state.generating || state.reviewing > 0;
     if (state.runId === runId) renderResults();
   }
@@ -178,9 +185,15 @@ function renderKeyStatus() {
 
 function renderPreferences() {
   document.documentElement.dataset.theme = state.theme;
+  document.documentElement.dataset.palette = state.palette;
   $("#language").value = state.language;
   $("#theme").value = state.theme;
+  $("#palette").value = state.palette;
   $("#review-mode").value = state.review_mode;
+  $("#openai-enabled").checked = state.openai_enabled === "true";
+  $("#openai-settings").hidden = state.openai_enabled !== "true";
+  $('[data-page="review"]').hidden = state.openai_enabled !== "true";
+  $("#folder-workspace").hidden = !state.folder || state.openai_enabled !== "true";
   translateDocument(document, state.language);
   renderLibraryText();
   renderCreatedDate();
@@ -194,6 +207,7 @@ function renderPreferences() {
     image.alt = t("previewError", { detail: image.dataset.error });
   });
   $("#generate-button").textContent = t($("#count").value === "1" ? "generateOne" : "generateFive");
+  $("#suggest-tags").textContent = t(suggestingTags ? "suggestingTags" : "suggestTags");
   renderResults();
 }
 
@@ -213,7 +227,26 @@ async function changePreference(key, value, control) {
 
 $("#language").addEventListener("change", (event) => changePreference("language", event.target.value, event.target));
 $("#theme").addEventListener("change", (event) => changePreference("theme", event.target.value, event.target));
+$("#palette").addEventListener("change", (event) => changePreference("palette", event.target.value, event.target));
 $("#review-mode").addEventListener("change", (event) => changePreference("review_mode", event.target.value, event.target));
+$("#openai-enabled").addEventListener("change", async (event) => {
+  const control = event.target;
+  changingOpenAi = true;
+  control.disabled = true;
+  try {
+    const value = String(control.checked);
+    await invoke("save_preference", { key: "openai_enabled", value });
+    state.openai_enabled = value;
+    renderPreferences();
+    if (value === "true") await refreshKeyStatus();
+  } catch (error) {
+    control.checked = state.openai_enabled === "true";
+    notice("preferenceFailed", true, { detail: String(error) });
+  } finally {
+    changingOpenAi = false;
+    control.disabled = state.generating || state.reviewing > 0;
+  }
+});
 document.querySelectorAll(".nav").forEach((button) => button.addEventListener("click", () => showPage(button.dataset.page)));
 $("#choose-folder").addEventListener("click", async () => {
   try {
@@ -233,6 +266,39 @@ $("#refresh").addEventListener("click", loadImages);
 ["#search", "#sort", "#favorites-only"].forEach((selector) => $(selector).addEventListener("input", filterImages));
 $("#more").addEventListener("click", showMore);
 $("#back-to-library").addEventListener("click", () => showPage("library"));
+$("#suggest-tags").addEventListener("click", async () => {
+  if (suggestingTags || !state.current) return;
+  const image = state.current;
+  const view = imageView;
+  suggestingTags = true;
+  $("#suggest-tags").disabled = true;
+  $("#suggest-tags").textContent = t("suggestingTags");
+  $("#image-error").hidden = true;
+  state.imageError = null;
+  try {
+    const suggestions = await invoke("suggest_tags", { path: image.path });
+    if (state.page !== "image-detail" || imageView !== view) return;
+    const tags = $("#tags").value.split(",").map((tag) => tag.trim()).filter(Boolean);
+    for (const suggestion of suggestions) {
+      if (!tags.some((tag) => tag.toLocaleLowerCase() === suggestion.toLocaleLowerCase())) tags.push(suggestion);
+    }
+    const value = tags.join(", ");
+    if (tags.length > 30 || value.length > $("#tags").maxLength) {
+      throw new Error(t("suggestTagsTooMany"));
+    }
+    $("#tags").value = value;
+  } catch (error) {
+    if (state.page === "image-detail" && imageView === view) {
+      state.imageError = String(error);
+      $("#image-error").textContent = t("errorPrefix", { detail: state.imageError });
+      $("#image-error").hidden = false;
+    }
+  } finally {
+    suggestingTags = false;
+    $("#suggest-tags").disabled = false;
+    $("#suggest-tags").textContent = t("suggestTags");
+  }
+});
 $("#image-form").addEventListener("submit", async (event) => {
   event.preventDefault();
   const tags = [...new Set($("#tags").value.split(",").map((tag) => tag.trim()).filter(Boolean))];
@@ -306,11 +372,12 @@ $("#count").addEventListener("change", () => {
 });
 $("#generate-form").addEventListener("submit", async (event) => {
   event.preventDefault();
-  if (state.generating || state.reviewing) return;
+  if (changingOpenAi || state.openai_enabled !== "true" || state.generating || state.reviewing) return;
   const selectedPrompt = state.prompts.find((item) => item.id === $("#saved-prompts").value);
   if (selectedPrompt && !selectedPrompt.in_folder) { notice("addPromptFirst", true); return; }
   if (state.results.some((result) => !result.saved) && !window.confirm(t("discardResults"))) return;
   state.generating = true;
+  $("#openai-enabled").disabled = true;
   $("#generate-button").disabled = true;
   $("#choose-folder").disabled = true;
   notice("generating");
@@ -342,6 +409,7 @@ $("#generate-form").addEventListener("submit", async (event) => {
   } catch (error) { reportError(error); }
   finally {
     state.generating = false;
+    $("#openai-enabled").disabled = state.reviewing > 0;
     $("#generate-button").disabled = false;
     $("#choose-folder").disabled = false;
     try { await loadWorkspace(); } catch (error) { reportError(error); }
@@ -368,16 +436,18 @@ async function initialize() {
   try {
     const settings = await invoke("settings");
     state.folder = settings.folder;
-    const validPreferences = locales.includes(settings.language) && ["light", "dark"].includes(settings.theme) && ["manual", "automatic"].includes(settings.review_mode);
+    const validPreferences = locales.includes(settings.language) && ["light", "dark"].includes(settings.theme) && palettes.includes(settings.palette) && ["manual", "automatic"].includes(settings.review_mode) && ["true", "false"].includes(settings.openai_enabled);
     state.language = locales.includes(settings.language) ? settings.language : "en";
     state.theme = ["light", "dark"].includes(settings.theme) ? settings.theme : "light";
+    state.palette = palettes.includes(settings.palette) ? settings.palette : "sage";
     state.review_mode = ["manual", "automatic"].includes(settings.review_mode) ? settings.review_mode : "manual";
+    state.openai_enabled = settings.openai_enabled === "true" ? "true" : "false";
     $("#style").value = settings.style_guide;
     renderPreferences();
     filterImages();
     if (state.folder) { await loadImages(); await loadWorkspace(); }
     if (!validPreferences) notice("invalidPreference", true);
   } catch (error) { reportError(error); }
-  await refreshKeyStatus();
+  if (state.openai_enabled === "true") await refreshKeyStatus();
 }
 initialize();

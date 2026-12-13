@@ -3,17 +3,18 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Assets Builder</title>
+  <title>Asset Rich</title>
   <link rel="stylesheet" href="styles.css">
+  <link rel="stylesheet" href="palettes.css">
   <script type="module" src="main.js"></script>
 </head>
 <body>
   <div class="shell">
     <aside class="sidebar">
-      <div class="brand"><span class="brand-mark">A</span><div><strong>Assets Builder</strong><small data-i18n="creativeLibrary">Your creative library</small></div></div>
+      <div class="brand"><span class="brand-mark">A</span><div><strong>Asset Rich</strong><small data-i18n="creativeLibrary">Your creative library</small></div></div>
       <nav aria-label="Workspace" data-i18n-aria="workspace">
         <button class="nav active" data-page="library" aria-current="page" data-i18n="library">Library</button>
-        <button class="nav" data-page="review"><span data-i18n="review">Review</span> <span id="review-count"></span></button>
+        <button class="nav" data-page="review" hidden><span data-i18n="review">Review</span> <span id="review-count"></span></button>
         <button class="nav" data-page="settings" data-i18n="settings">Settings</button>
       </nav>
       <div class="preferences">
@@ -21,6 +22,8 @@
         <select id="language"><option value="en">English</option><option value="es-MX">Español (México)</option><option value="tl">Tagalog</option><option value="ko">한국어</option><option value="hi">हिन्दी</option><option value="zh-CN">中文（简体）</option><option value="ja">日本語</option></select>
         <label for="theme" data-i18n="theme">Theme</label>
         <select id="theme"><option value="light" data-i18n="light">Light</option><option value="dark" data-i18n="dark">Dark</option></select>
+        <label for="palette" data-i18n="palette">Palette</label>
+        <select id="palette"><option value="sage" data-i18n="paletteSage">Sage</option><option value="neutral" data-i18n="paletteNeutral">Neutral gray</option><option value="slate" data-i18n="paletteSlate">Cool slate</option></select>
       </div>
       <div class="sidebar-note"><span data-i18n="ideasWorthKeeping">Made for ideas worth keeping.</span><br><span data-i18n="filesLocal">Files stay on your computer.</span></div>
     </aside>
@@ -81,6 +84,8 @@
             <p id="image-created" class="help"></p>
             <label for="tags"><span data-i18n="tags">Tags</span> <span class="muted" data-i18n="commaSeparated">(comma separated)</span></label>
             <input id="tags" maxlength="1830" placeholder="illustration, food, warm" data-i18n-placeholder="tagsPlaceholder">
+            <button type="button" id="suggest-tags" class="secondary" data-i18n="suggestTags">Suggest tags with Ollama</button>
+            <p class="help" data-i18n="suggestTagsHelp">Runs locally using lfm3-omni:2b. Review and edit the suggestions before saving. Requires Ollama and the model installed.</p>
             <label class="check"><input id="favorite" type="checkbox"><span data-i18n="addFavorite">Add to favorites</span></label>
             <p id="image-error" class="detail-error" role="alert" hidden></p>
             <button class="primary" data-i18n="saveDetails">Save details</button>
@@ -99,6 +104,11 @@
       <section id="settings" class="page" hidden>
         <header class="page-header"><div><p class="eyebrow" data-i18n="makeItYours">MAKE IT YOURS</p><h1 data-i18n="settings">Settings</h1><p data-i18n="settingsIntro">Set a visual direction and connect your account.</p></div></header>
         <div class="panel form-panel">
+          <label class="check"><input id="openai-enabled" type="checkbox"><span data-i18n="enableOpenai">Enable OpenAI image generation and review</span></label>
+          <p class="help" data-i18n="enableOpenaiHelp">Optional. Requires your own API key. Generation and review send data to OpenAI and may incur charges.</p>
+        </div>
+        <div id="openai-settings" hidden>
+        <div class="panel form-panel">
           <h2 data-i18n="aiReview">AI image review</h2>
           <label for="review-mode" data-i18n="reviewMode">When to review images</label>
           <select id="review-mode"><option value="manual" data-i18n="reviewManual">Only when I ask</option><option value="automatic" data-i18n="reviewAutomatic">Automatically after generation</option></select>
@@ -114,8 +124,9 @@
           <label for="key" data-i18n="apiKey">API key</label><input id="key" type="password" autocomplete="off" placeholder="Enter your API key" data-i18n-placeholder="enterKey">
           <div class="actions"><button class="secondary" data-i18n="saveKey">Save key</button><button type="button" class="text-button" id="remove-key" data-i18n="removeKey">Remove saved key</button></div>
           <p class="help" data-i18n="keyHelp">Stored in your operating system’s credential store, not in this project. The gallery works without a key.</p>
-          <p class="help" data-i18n="translationNotice">Translations are AI-generated and have not been professionally reviewed. System dialogs and technical errors may remain in their original language.</p>
         </form>
+        </div>
+        <p class="help" data-i18n="translationNotice">Translations are AI-generated and have not been professionally reviewed. System dialogs and technical errors may remain in their original language.</p>
       </section>
     </main>
   </div>

@@ -1,0 +1,206 @@
+html[data-palette="neutral"] {
+  --canvas: #f5f5f5;
+  --sidebar: #eaecee;
+  --surface: #fff;
+  --text: #222629;
+  --muted: #505960;
+  --border: #c5cbcf;
+  --control-border: #78838b;
+  --accent: #38434b;
+  --accent-hover: #263139;
+  --accent-text: #fff;
+  --active: #d7dce0;
+  --active-text: #232b31;
+  --field: #fff;
+  --preview: #e1e4e6;
+  --focus: #506675;
+  --notice: #e3ebe5;
+  --notice-text: #244b30;
+  --error: #fff0eb;
+  --error-text: #873627;
+}
+
+html[data-palette="slate"] {
+  --canvas: #f3f6f9;
+  --sidebar: #e5ebf1;
+  --surface: #fff;
+  --text: #202c37;
+  --muted: #4b5c6a;
+  --border: #bdcbd5;
+  --control-border: #728392;
+  --accent: #365671;
+  --accent-hover: #263f57;
+  --accent-text: #fff;
+  --active: #d3e1ec;
+  --active-text: #233e53;
+  --field: #fff;
+  --preview: #dfe7ed;
+  --focus: #496d8a;
+  --notice: #e3ebe5;
+  --notice-text: #244b30;
+  --error: #fff0eb;
+  --error-text: #873627;
+}
+
+html[data-palette="neutral"][data-theme="dark"] {
+  --canvas: #17191b;
+  --sidebar: #222629;
+  --surface: #2a2e31;
+  --text: #f0f2f3;
+  --muted: #c4cbd0;
+  --border: #59636b;
+  --control-border: #91a0aa;
+  --accent: #c6d0d6;
+  --accent-hover: #e1e7eb;
+  --accent-text: #1b2429;
+  --active: #48535b;
+  --active-text: #f5f7f8;
+  --field: #1b2023;
+  --preview: #22292d;
+  --focus: #aac7da;
+  --notice: #294735;
+  --notice-text: #e0f6e5;
+  --error: #4b2929;
+  --error-text: #ffdddd;
+}
+
+html[data-palette="slate"][data-theme="dark"] {
+  --canvas: #151c23;
+  --sidebar: #1d2a35;
+  --surface: #283743;
+  --text: #edf3f7;
+  --muted: #c2d0db;
+  --border: #596f80;
+  --control-border: #96aebf;
+  --accent: #b6d1e5;
+  --accent-hover: #d6e8f4;
+  --accent-text: #172a39;
+  --active: #3a566b;
+  --active-text: #f1f8fd;
+  --field: #192630;
+  --preview: #1e2d38;
+  --focus: #acd0e9;
+  --notice: #294735;
+  --notice-text: #e0f6e5;
+  --error: #4b2929;
+  --error-text: #ffdddd;
+}
+
+html:is([data-palette="neutral"], [data-palette="slate"]),
+html:is([data-palette="neutral"], [data-palette="slate"]) body {
+  background: var(--canvas);
+  color: var(--text);
+  accent-color: var(--accent);
+}
+
+html:is([data-palette="neutral"], [data-palette="slate"]) .sidebar {
+  background: var(--sidebar);
+  border-color: var(--border);
+}
+
+html:is([data-palette="neutral"], [data-palette="slate"]) :is(
+  .brand small, .sidebar-note, .sidebar-note span, .preferences label,
+  .page-header p:not(.eyebrow), .help, .muted, .card-tags, .check,
+  .result-card span, .form-panel label, .dialog-body > label:not(.check)
+) {
+  color: var(--muted);
+}
+
+html:is([data-palette="neutral"], [data-palette="slate"]) .nav {
+  color: var(--muted);
+}
+
+html:is([data-palette="neutral"], [data-palette="slate"]) :is(.eyebrow, .text-button, .empty-icon) {
+  color: var(--accent);
+}
+
+html:is([data-palette="neutral"], [data-palette="slate"]) .nav.active {
+  background: var(--active);
+  color: var(--active-text);
+}
+
+html:is([data-palette="neutral"], [data-palette="slate"]) :is(.brand-mark, .primary) {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: var(--accent-text);
+}
+
+html:is([data-palette="neutral"], [data-palette="slate"]) .primary:hover {
+  background: var(--accent-hover);
+  border-color: var(--accent-hover);
+}
+
+html:is([data-palette="neutral"], [data-palette="slate"]) :is(.secondary, .panel, .image-card, .result-card, dialog) {
+  background: var(--surface);
+  border-color: var(--border);
+  color: var(--text);
+}
+
+html:is([data-palette="neutral"], [data-palette="slate"]) .image-card:hover {
+  border-color: var(--control-border);
+}
+
+html:is([data-palette="neutral"], [data-palette="slate"]) :is(.folder-bar, .detail-preview) {
+  background: var(--sidebar);
+  border-color: var(--border);
+  color: var(--muted);
+}
+
+html:is([data-palette="neutral"], [data-palette="slate"]) :is(.image-card img, .result-card img, .dialog-body img) {
+  background: var(--preview);
+}
+
+html:is([data-palette="neutral"], [data-palette="slate"]) :is(input:not([type=checkbox]):not([type=radio]), textarea, select) {
+  background: var(--field);
+  border-color: var(--control-border);
+  color: var(--text);
+}
+
+html:is([data-palette="neutral"], [data-palette="slate"]) :is(input, textarea)::placeholder {
+  color: var(--muted);
+}
+
+html:is([data-palette="neutral"], [data-palette="slate"]) :is(button, input, textarea, select):focus-visible {
+  outline-color: var(--focus);
+}
+
+html:is([data-palette="neutral"], [data-palette="slate"]) :is(.empty, .empty h2) {
+  color: var(--muted);
+}
+
+html:is([data-palette="neutral"], [data-palette="slate"]) .notice {
+  background: var(--notice);
+  color: var(--notice-text);
+}
+
+html:is([data-palette="neutral"], [data-palette="slate"]) .notice.error {
+  background: var(--error);
+  color: var(--error-text);
+}
+
+html:is([data-palette="neutral"], [data-palette="slate"]) .detail-error {
+  color: var(--error-text);
+}
+
+html:is([data-palette="neutral"], [data-palette="slate"]) .size-options label {
+  border-color: var(--control-border);
+}
+
+html:is([data-palette="neutral"], [data-palette="slate"]) .size-options label:has(input:checked) {
+  background: var(--active);
+  color: var(--active-text);
+}
+
+html:is([data-palette="neutral"], [data-palette="slate"]) .history-entry {
+  border-color: var(--border);
+}
+
+.image-card img, .result-card img, .detail-preview img, .dialog-body img {
+  outline: 1px solid rgba(255, 255, 255, .9);
+  outline-offset: -2px;
+  box-shadow: 0 0 0 1px rgba(0, 0, 0, .45);
+}
+
+.sidebar {
+  overflow-y: auto;
+}
