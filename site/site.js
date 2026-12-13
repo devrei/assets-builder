@@ -1,7 +1,6 @@
 (() => {
-  const locales = ["en", "es-MX", "tl", "ko", "hi", "zh-CN", "ja"];
-  const themes = ["light", "dark"];
-  const state = { language: "en", theme: "light", error: null };
+  const preferences = globalThis.createAssetsBuilderSitePreferences(() => localStorage);
+  const { state } = preferences;
   const language = document.querySelector("#language");
   const theme = document.querySelector("#theme");
   const error = document.querySelector("#preference-error");
@@ -24,25 +23,9 @@
     error.hidden = !state.error;
     if (state.error) error.textContent = t(state.error.key, state.error.values);
   }
-  try {
-    const savedLanguage = localStorage.getItem("assets-builder.language");
-    const savedTheme = localStorage.getItem("assets-builder.theme");
-    if ((savedLanguage !== null && !locales.includes(savedLanguage)) || (savedTheme !== null && !themes.includes(savedTheme))) {
-      state.error = { key: "invalidPreference", values: {} };
-    }
-    if (locales.includes(savedLanguage)) state.language = savedLanguage;
-    if (themes.includes(savedTheme)) state.theme = savedTheme;
-  } catch (exception) {
-    state.error = { key: "preferenceFailed", values: { detail: String(exception) } };
-  }
+  preferences.load();
   function save(key, value) {
-    state[key] = value;
-    try {
-      localStorage.setItem(`assets-builder.${key}`, value);
-      state.error = null;
-    } catch (exception) {
-      state.error = { key: "preferenceFailed", values: { detail: String(exception) } };
-    }
+    preferences.save(key, value);
     render();
   }
   language.addEventListener("change", () => save("language", language.value));

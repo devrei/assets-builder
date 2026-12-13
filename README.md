@@ -122,6 +122,10 @@ cargo fmt --manifest-path src-tauri/Cargo.toml -- --check
 After editing the message catalogs, run `npm run build:catalog` to validate and
 regenerate the copies bundled with the desktop app and landing page.
 
+Desktop gallery, prompt history, and review rendering live in `src/components/`;
+`src/main.js` connects them to app state and Tauri commands. The landing page
+keeps browser preference handling in `site/preferences.js`.
+
 Open `site/index.html` to preview the landing page. It is a static website, not
 the desktop app.
 

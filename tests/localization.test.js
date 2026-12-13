@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
+import { fileURLToPath } from "node:url";
 import { JSDOM } from "jsdom";
 import { locales, translate } from "../src/i18n.js";
 
@@ -37,6 +38,7 @@ test("every interface message and placeholder is available in every language", a
 test("landing page changes and restores its own language and theme", async () => {
   const html = await readFile(new URL("../site/index.html", import.meta.url), "utf8");
   const catalog = await readFile(new URL("../site/catalog.js", import.meta.url), "utf8");
+  const preferences = await readFile(new URL("../site/preferences.js", import.meta.url), "utf8");
   const script = await readFile(new URL("../site/site.js", import.meta.url), "utf8");
   const appCatalog = await readFile(new URL("../src/catalog.js", import.meta.url), "utf8");
   assert.equal(catalog, appCatalog);
@@ -45,6 +47,7 @@ test("landing page changes and restores its own language and theme", async () =>
   window.localStorage.setItem("assets-builder.language", "ja");
   window.localStorage.setItem("assets-builder.theme", "dark");
   window.eval(catalog);
+  window.eval(preferences);
   window.eval(script);
   assert.equal(window.document.documentElement.lang, "ja");
   assert.equal(window.document.documentElement.dataset.theme, "dark");
@@ -64,16 +67,57 @@ test("landing page changes and restores its own language and theme", async () =>
 test("landing page remains usable if browser storage is unavailable", async () => {
   const html = await readFile(new URL("../site/index.html", import.meta.url), "utf8");
   const catalog = await readFile(new URL("../site/catalog.js", import.meta.url), "utf8");
+  const preferences = await readFile(new URL("../site/preferences.js", import.meta.url), "utf8");
   const script = await readFile(new URL("../site/site.js", import.meta.url), "utf8");
   const dom = new JSDOM(html, { url: "https://example.test/", runScripts: "outside-only" });
   const { window } = dom;
   Object.defineProperty(window, "localStorage", { get() { throw new Error("storage denied"); } });
   window.eval(catalog);
+  window.eval(preferences);
   window.eval(script);
   const select = window.document.querySelector("#theme");
   select.value = "dark";
   select.dispatchEvent(new window.Event("change", { bubbles: true }));
   assert.equal(window.document.documentElement.dataset.theme, "dark");
   assert.match(window.document.querySelector("#preference-error").textContent, /Could not save your preference/);
+  dom.window.close();
+});
+
+test("landing page reports invalid stored preferences and clears the error after saving", async () => {
+  const html = await readFile(new URL("../site/index.html", import.meta.url), "utf8");
+  const catalog = await readFile(new URL("../site/catalog.js", import.meta.url), "utf8");
+  const preferences = await readFile(new URL("../site/preferences.js", import.meta.url), "utf8");
+  const script = await readFile(new URL("../site/site.js", import.meta.url), "utf8");
+  const dom = new JSDOM(html, { url: "https://example.test/", runScripts: "outside-only" });
+  const { window } = dom;
+  window.localStorage.setItem("assets-builder.language", "invalid");
+  window.localStorage.setItem("assets-builder.theme", "dark");
+  window.eval(catalog);
+  window.eval(preferences);
+  window.eval(script);
+  assert.equal(window.document.documentElement.lang, "en");
+  assert.equal(window.document.documentElement.dataset.theme, "dark");
+  assert.equal(window.document.querySelector("#preference-error").hidden, false);
+  const select = window.document.querySelector("#language");
+  select.value = "ja";
+  select.dispatchEvent(new window.Event("change", { bubbles: true }));
+  assert.equal(window.localStorage.getItem("assets-builder.language"), "ja");
+  assert.equal(window.document.querySelector("#preference-error").hidden, true);
+  dom.window.close();
+});
+
+test("landing page loads its scripts when opened directly as a file", async () => {
+  const dom = await JSDOM.fromFile(fileURLToPath(new URL("../site/index.html", import.meta.url)), {
+    resources: "usable",
+    runScripts: "dangerously",
+  });
+  const { window } = dom;
+  if (window.document.readyState !== "complete") {
+    await new Promise((resolve) => window.addEventListener("load", resolve, { once: true }));
+  }
+  const select = window.document.querySelector("#theme");
+  select.value = "dark";
+  select.dispatchEvent(new window.Event("change", { bubbles: true }));
+  assert.equal(window.document.documentElement.dataset.theme, "dark");
   dom.window.close();
 });
