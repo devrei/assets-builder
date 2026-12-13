@@ -5,19 +5,34 @@ an existing folder, add tags and favorites, and optionally generate images
 using your own OpenAI API key. The desktop app uses Tauri, Rust, and vanilla
 HTML, CSS, and JavaScript. The separate landing page is in [`site/`](site/).
 
-## Run
+## Project status
 
-Install Node.js, Rust, and the [Tauri 2 prerequisites](https://v2.tauri.app/start/prerequisites/)
-for your operating system, then:
+Assets Builder is an early development project, not a finished release.
+There are no signed installers yet. Development validation so far has been on
+macOS; Windows and Linux have not been verified.
+
+The automated tests use synthetic data and mocked API calls. Live OpenAI image
+generation and AI review have not yet been verified end to end; access and
+billing depend on your OpenAI account.
+
+## Run from source
+
+Install Git, Node.js with npm, Rust, and the
+[Tauri 2 prerequisites](https://v2.tauri.app/start/prerequisites/) for your
+operating system, then:
 
 ```sh
-npm install
+git clone https://github.com/devrei/assets-builder.git
+cd assets-builder
+npm ci
 npm run tauri dev
 ```
 
-For a release build, use `npm run tauri build`. Distribution builds may require
-platform-specific signing and prerequisites; this project does not include
-signed installers.
+The gallery works without an API key. Image generation and AI review require
+your own OpenAI API key and a billed API account.
+
+To build locally, use `npm run tauri build`. Distribution builds may require
+platform-specific signing and prerequisites.
 
 ## Use
 
@@ -80,7 +95,9 @@ The app does not automatically track or relink files moved or renamed outside
 it. A newly scanned path receives a new UUID, and its old tags and favorite
 status do not follow it. The original record remains at the old path; if a
 different file is placed there, it inherits that record's UUID and details.
-Close the app and back up the data directory separately from your images.
+Close the app and back up the data directory separately from your images. Its
+location is determined by [Tauri's app data directory](https://v2.tauri.app/reference/javascript/api/namespacepath/#appdatadir)
+and the app identifier `io.github.devrei.assetsbuilder`.
 The API key is stored in the operating system's credential store; the app never
 includes a shared key. Linux requires a working Secret Service.
 
@@ -98,11 +115,12 @@ or organization verification may be required. The app does not upload existing
 library images. Review the [OpenAI API documentation](https://developers.openai.com/api/docs/guides/image-generation)
 and your provider settings before use.
 
-AI review sends the generated image and its original prompt to OpenAI using
-`gpt-6-luna`. Each review is an additional billable API call; automatic
-review makes one call per generated image. Feedback can be mistaken and should
-be reviewed by the user. Review is off until explicitly requested, unless
-automatic review is enabled in Settings.
+AI review sends the generated image, original prompt, and full generation
+request (including any style guide, target size, and filename context) to
+OpenAI using `gpt-6-luna`. Each review is an additional billable API call;
+automatic review makes one call per generated image. Feedback can be mistaken
+and should be reviewed by the user. Review is off until explicitly requested,
+unless automatic review is enabled in Settings.
 
 The gallery loads thumbnails in pages and caches them in SQLite. The cache can
 grow as more images and folders are viewed. Images are rescanned when the
@@ -128,6 +146,14 @@ keeps browser preference handling in `site/preferences.js`.
 
 Open `site/index.html` to preview the landing page, which links to separate
 Technology and FAQ pages. It is a static website, not the desktop app.
+
+## Contributing
+
+Bug reports and suggestions are welcome in
+[GitHub Issues](https://github.com/devrei/assets-builder/issues). Include your
+operating system, steps to reproduce, and any relevant error message. Remove
+API keys, private prompts, file paths, and other sensitive information before
+sharing logs or screenshots.
 
 ## License
 
