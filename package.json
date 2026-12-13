@@ -1,0 +1,17 @@
+{
+  "name": "assets-builder",
+  "private": true,
+  "version": "0.1.0",
+  "description": "A local image library with optional OpenAI image generation.",
+  "license": "MIT",
+  "type": "module",
+  "scripts": {
+    "tauri": "tauri",
+    "build:catalog": "node scripts/build-catalog.mjs",
+    "test": "node --test"
+  },
+  "devDependencies": {
+    "@tauri-apps/cli": "^2",
+    "jsdom": "^26"
+  }
+}
