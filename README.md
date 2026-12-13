@@ -126,8 +126,8 @@ Desktop gallery, prompt history, and review rendering live in `src/components/`;
 `src/main.js` connects them to app state and Tauri commands. The landing page
 keeps browser preference handling in `site/preferences.js`.
 
-Open `site/index.html` to preview the landing page. It is a static website, not
-the desktop app.
+Open `site/index.html` to preview the landing page, which links to separate
+Technology and FAQ pages. It is a static website, not the desktop app.
 
 ## License
 

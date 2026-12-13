@@ -22,7 +22,7 @@ test("every interface message and placeholder is available in every language", a
       assert.deepEqual(placeholders(value), placeholders(expected[key]), `${locale}.${key}`);
     }
   }
-  for (const name of ["src/index.html", "site/index.html"]) {
+  for (const name of ["src/index.html", "site/index.html", "site/technology.html", "site/faq.html"]) {
     const html = await readFile(new URL(`../${name}`, import.meta.url), "utf8");
     const dom = new JSDOM(html);
     for (const node of dom.window.document.querySelectorAll("[data-i18n], [data-i18n-placeholder], [data-i18n-aria]")) {
@@ -33,6 +33,45 @@ test("every interface message and placeholder is available in every language", a
     dom.window.close();
   }
   assert.match(translate("ko", "createdAt", { date: "2026" }), /2026/);
+});
+
+test("technology and FAQ have separate links and localized page metadata", async () => {
+  const catalog = await readFile(new URL("../site/catalog.js", import.meta.url), "utf8");
+  const preferences = await readFile(new URL("../site/preferences.js", import.meta.url), "utf8");
+  const script = await readFile(new URL("../site/site.js", import.meta.url), "utf8");
+  const home = new JSDOM(await readFile(new URL("../site/index.html", import.meta.url), "utf8"));
+  for (const path of ["technology.html", "faq.html"]) {
+    assert.ok(home.window.document.querySelector(`nav a[href="${path}"]`));
+  }
+  home.window.close();
+  for (const [path, titleKey, descriptionKey] of [
+    ["technology.html", "siteTechnology", "siteTechIntro"],
+    ["faq.html", "siteFaq", "siteFaqIntro"],
+  ]) {
+    const html = await readFile(new URL(`../site/${path}`, import.meta.url), "utf8");
+    const dom = new JSDOM(html, { url: `https://example.test/${path}`, runScripts: "outside-only" });
+    const { window } = dom;
+    window.localStorage.setItem("assets-builder.language", "ja");
+    window.localStorage.setItem("assets-builder.theme", "dark");
+    window.eval(catalog);
+    window.eval(preferences);
+    window.eval(script);
+    assert.equal(window.document.documentElement.lang, "ja");
+    assert.equal(window.document.documentElement.dataset.theme, "dark");
+    assert.equal(window.document.querySelector("h1").textContent, globalThis.assetsBuilderMessages.ja[titleKey]);
+    assert.equal(window.document.title, `Assets Builder — ${globalThis.assetsBuilderMessages.ja[titleKey]}`);
+    assert.equal(window.document.querySelector('meta[name="description"]').content, globalThis.assetsBuilderMessages.ja[descriptionKey]);
+    assert.equal(window.document.querySelector('nav a[aria-current="page"]').getAttribute("href"), path);
+    assert.equal(window.document.querySelector(".brand").getAttribute("href"), "index.html");
+    for (const target of ["technology.html", "faq.html"]) {
+      assert.ok(window.document.querySelector(`nav a[href="${target}"]`));
+    }
+    const select = window.document.querySelector("#language");
+    select.value = "es-MX";
+    select.dispatchEvent(new window.Event("change", { bubbles: true }));
+    assert.equal(window.document.querySelector("h1").textContent, globalThis.assetsBuilderMessages["es-MX"][titleKey]);
+    dom.window.close();
+  }
 });
 
 test("landing page changes and restores its own language and theme", async () => {

@@ -20,3 +20,7 @@ html[data-theme="dark"] .button{background:#91c7a2;color:#13271a}
 html[data-theme="dark"] footer .brand{color:#e4ede5}
 html[data-theme="dark"] .preference-error{background:#4b2929;color:#ffdddd}
 @media(max-width:850px){.topbar{flex-wrap:wrap;gap:16px}.preferences{flex-wrap:wrap}}
+.topbar nav{flex-wrap:wrap}.topbar nav a[aria-current="page"]{color:#316c53}
+.info-page{max-width:900px;margin:auto;padding:80px 30px 100px}.info-header{margin-bottom:45px}.info-header h1{font-size:clamp(42px,6vw,64px);letter-spacing:-.06em;line-height:1.08;margin:18px 0}.info-list{display:grid;gap:16px}.info-list article{background:#fff;border:1px solid #e7eee6;border-radius:14px;padding:26px 30px}.info-list h2{font-size:19px;letter-spacing:-.02em;margin:0 0 12px}.info-list p{color:#586e5e;font-size:14px;line-height:1.8;margin:0}.info-list p+p{margin-top:12px}
+html[data-theme="dark"] .topbar nav a[aria-current="page"]{color:#a7d1b1}html[data-theme="dark"] .info-list article{background:#25342a;border-color:#415746}html[data-theme="dark"] .info-list p{color:#bdcdc0}
+@media(max-width:700px){.info-page{padding:55px 25px 70px}.info-list article{padding:22px}}

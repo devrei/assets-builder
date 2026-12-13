@@ -1,0 +1,39 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="The tools behind the Assets Builder workspace.">
+  <title>Assets Builder — Technology</title>
+  <link rel="stylesheet" href="styles.css">
+  <script defer src="catalog.js"></script>
+  <script defer src="preferences.js"></script>
+  <script defer src="site.js"></script>
+</head>
+<body data-title-key="siteTechnology" data-description-key="siteTechIntro">
+  <header class="topbar">
+    <a class="brand" href="index.html"><span>A</span> Assets Builder</a>
+    <nav aria-label="Main navigation" data-i18n-aria="siteNavigation"><a href="index.html#features" data-i18n="siteFeatures">Features</a><a href="index.html#how" data-i18n="siteHow">How it works</a><a href="index.html#privacy" data-i18n="sitePrivacy">Privacy</a><a href="technology.html" aria-current="page" data-i18n="siteTechnology">Technology</a><a href="faq.html" data-i18n="siteFaq">FAQ</a></nav>
+    <div class="preferences">
+      <label for="language" data-i18n="language">Language</label>
+      <select id="language"><option value="en">English</option><option value="es-MX">Español (México)</option><option value="tl">Tagalog</option><option value="ko">한국어</option><option value="hi">हिन्दी</option><option value="zh-CN">中文（简体）</option><option value="ja">日本語</option></select>
+      <label for="theme" data-i18n="theme">Theme</label>
+      <select id="theme"><option value="light" data-i18n="light">Light</option><option value="dark" data-i18n="dark">Dark</option></select>
+    </div>
+  </header>
+  <p id="preference-error" class="preference-error" role="alert" hidden></p>
+  <main class="info-page">
+    <header class="info-header">
+      <p class="eyebrow" data-i18n="siteCaption">Open source · Built with Tauri &amp; Rust</p>
+      <h1 data-i18n="siteTechnology">Technology</h1>
+      <p class="lead" data-i18n="siteTechIntro">The tools behind the workspace.</p>
+    </header>
+    <div class="info-list">
+      <article><h2>Tauri &amp; Rust</h2><p data-i18n="siteTechDesktop">Tauri and Rust power the desktop app, with an interface built using web technologies.</p></article>
+      <article><h2>SQLite</h2><p data-i18n="siteTechStorage">SQLite stores library details and cached thumbnails on your computer.</p></article>
+      <article><h2>OpenAI</h2><p data-i18n="generationPrivacy">Uses your style guide and OpenAI API key from Settings. Your prompt and style guide are sent to OpenAI. API charges apply.</p><p data-i18n="reviewPrivacy">Each review sends the generated image and prompt to OpenAI and incurs an additional API charge. Suggestions may be wrong; you decide whether to use them.</p></article>
+    </div>
+  </main>
+  <footer><span class="brand"><span>A</span> Assets Builder</span><p data-i18n="siteFooter">A small home for your big ideas.</p><span data-i18n="siteLicense">Open source · MIT License</span><p class="translation-note" data-i18n="translationNotice">Translations are AI-generated and have not been professionally reviewed. System dialogs and technical errors may remain in their original language.</p></footer>
+</body>
+</html>

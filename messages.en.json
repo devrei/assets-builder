@@ -168,5 +168,19 @@
   "sitePrivacyText": "Browsing and tagging work offline. Generation sends your prompt and style guide to OpenAI and uses your own API account. API charges apply.",
   "siteSetup": "Run from source with the setup instructions in the project README.",
   "siteFooter": "A small home for your big ideas.",
-  "siteLicense": "Open source · MIT License"
+  "siteLicense": "Open source · MIT License",
+  "siteTechnology": "Technology",
+  "siteFaq": "FAQ",
+  "siteTechIntro": "The tools behind the workspace.",
+  "siteTechDesktop": "Tauri and Rust power the desktop app, with an interface built using web technologies.",
+  "siteTechStorage": "SQLite stores library details and cached thumbnails on your computer.",
+  "siteFaqIntro": "Answers to common questions.",
+  "siteFaqLocalQuestion": "Do my images stay on my computer?",
+  "siteFaqLocalAnswer": "Existing library images stay on your computer; browsing and tagging work offline.",
+  "siteFaqKeyQuestion": "Do I need an OpenAI API key?",
+  "siteFaqKeyAnswer": "Only for image generation and AI review. Those requests use your own OpenAI account and incur API charges.",
+  "siteFaqMovesQuestion": "What if I move or rename an image?",
+  "siteFaqMovesAnswer": "The app cannot track changes made outside it. A new path gets a new identity, and its tags and favorite do not follow.",
+  "siteFaqInstallQuestion": "Can I download an installer?",
+  "siteFaqInstallAnswer": "Not yet. Run the app from source using the setup instructions in the project README."
 }
