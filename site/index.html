@@ -1,0 +1,38 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="A quiet home for your images. Browse, organize, and generate visual ideas with Assets Builder.">
+  <title>Assets Builder — A little space for big ideas</title>
+  <link rel="stylesheet" href="styles.css">
+  <script defer src="catalog.js"></script>
+  <script defer src="site.js"></script>
+</head>
+<body>
+  <header class="topbar">
+    <a class="brand" href="#top"><span>A</span> Assets Builder</a>
+    <nav aria-label="Main navigation" data-i18n-aria="siteNavigation"><a href="#features" data-i18n="siteFeatures">Features</a><a href="#how" data-i18n="siteHow">How it works</a><a href="#privacy" data-i18n="sitePrivacy">Privacy</a></nav>
+    <div class="preferences">
+      <label for="language" data-i18n="language">Language</label>
+      <select id="language"><option value="en">English</option><option value="es-MX">Español (México)</option><option value="tl">Tagalog</option><option value="ko">한국어</option><option value="hi">हिन्दी</option><option value="zh-CN">中文（简体）</option><option value="ja">日本語</option></select>
+      <label for="theme" data-i18n="theme">Theme</label>
+      <select id="theme"><option value="light" data-i18n="light">Light</option><option value="dark" data-i18n="dark">Dark</option></select>
+    </div>
+  </header>
+  <p id="preference-error" class="preference-error" role="alert" hidden></p>
+  <main id="top">
+    <section class="hero">
+      <div><p class="eyebrow" data-i18n="siteEyebrow">A LITTLE SPACE FOR BIG IDEAS</p><h1 data-i18n="siteHeroTitle">Your ideas deserve a home.</h1><p class="lead" data-i18n="siteHeroIntro">Browse your images, keep them organized, and make something new—all from a simple desktop workspace.</p><a class="button" href="#how" data-i18n="siteSeeHow">See how it works ↗</a><p class="caption" data-i18n="siteCaption">Open source · Built with Tauri &amp; Rust</p></div>
+      <div class="art" aria-hidden="true"><div class="art-top"><span></span><span></span><span></span><b data-i18n="creativeLibrary">your creative library</b></div><div class="art-grid"><div>✳</div><div>◒</div><div>✿</div><div>◐</div><div>✺</div><div>●</div></div><div class="art-bottom" data-i18n="siteArtCaption">A little more room for imagination ✦</div></div>
+    </section>
+    <section id="features" class="features">
+      <p class="eyebrow" data-i18n="siteFeaturesEyebrow">LESS CLUTTER, MORE CREATING</p><h2 data-i18n="siteFeaturesTitle">A calmer way to collect.</h2><p class="intro" data-i18n="siteFeaturesIntro">Everything you need to bring your visual ideas together, without the noise.</p>
+      <div class="cards"><article><div class="icon">▦</div><h3 data-i18n="siteGalleryTitle">A gallery of your own</h3><p data-i18n="siteGalleryText">Choose an existing folder and see your images together. Your files stay where they are.</p></article><article><div class="icon">✳</div><h3 data-i18n="siteFindTitle">Find the good stuff</h3><p data-i18n="siteFindText">Add tags and favorites, search your collection, or sort by creation date.</p></article><article><div class="icon">✦</div><h3 data-i18n="siteCreateTitle">Make something new</h3><p data-i18n="siteCreateText">Use your own OpenAI API key to generate an image or explore a batch of five.</p></article></div>
+    </section>
+    <section id="how" class="how"><div><p class="eyebrow" data-i18n="siteHowEyebrow">A SIMPLE WORKFLOW</p><h2 data-i18n="siteHowTitle">From an idea to your library.</h2></div><ol><li><b>01</b><div><h3 data-i18n="chooseFolder">Choose a folder</h3><p data-i18n="siteStepOne">Browse your existing PNG, JPEG, WebP, and GIF images.</p></div></li><li><b>02</b><div><h3 data-i18n="siteStepTwoTitle">Set your direction</h3><p data-i18n="siteStepTwo">Optionally add a style guide and your own API key.</p></div></li><li><b>03</b><div><h3 data-i18n="siteStepThreeTitle">Generate, review, save</h3><p data-i18n="siteStepThree">Keep the images you like and organize them your way.</p></div></li></ol></section>
+    <section id="privacy" class="privacy"><p class="eyebrow" data-i18n="sitePrivacyEyebrow">YOUR WORK, YOUR SPACE</p><h2 data-i18n="sitePrivacyTitle">Local by default. Creative by choice.</h2><p data-i18n="sitePrivacyText">Browsing and tagging work offline. Generation sends your prompt and style guide to OpenAI and uses your own API account. API charges apply.</p><p data-i18n="siteSetup">Run from source with the setup instructions in the project README.</p></section>
+  </main>
+  <footer><span class="brand"><span>A</span> Assets Builder</span><p data-i18n="siteFooter">A small home for your big ideas.</p><span data-i18n="siteLicense">Open source · MIT License</span><p class="translation-note" data-i18n="translationNotice">Translations are AI-generated and have not been professionally reviewed. System dialogs and technical errors may remain in their original language.</p></footer>
+</body>
+</html>
