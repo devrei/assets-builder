@@ -1,0 +1,130 @@
+# Assets Builder
+
+A small desktop workspace for browsing local images and making new ones. Browse
+an existing folder, add tags and favorites, and optionally generate images
+using your own OpenAI API key. The desktop app uses Tauri, Rust, and vanilla
+HTML, CSS, and JavaScript. The separate landing page is in [`site/`](site/).
+
+## Run
+
+Install Node.js, Rust, and the [Tauri 2 prerequisites](https://v2.tauri.app/start/prerequisites/)
+for your operating system, then:
+
+```sh
+npm install
+npm run tauri dev
+```
+
+For a release build, use `npm run tauri build`. Distribution builds may require
+platform-specific signing and prerequisites; this project does not include
+signed installers.
+
+## Use
+
+1. Choose an image folder in Library. PNG, JPEG, GIF, and WebP files in that
+   folder and its subfolders appear in the gallery. Browse, search filenames
+   and tags, filter favorites, and sort by filesystem creation date or name.
+   Images whose creation date is unavailable appear last in date sorts.
+2. Select an image to view its details on a separate screen and edit its tags
+   and favorite status. Files aren't moved, renamed, or edited. Images over
+   20 MB are listed but cannot be previewed.
+3. Optionally add an OpenAI API key and a reusable style guide in Settings.
+   In the folder view, write a prompt or select a saved one. Prompts are local
+   to their folder unless you allow them to be added to other folders; choose
+   a shared prompt in another folder and add it before using it there.
+4. Generate one image or a batch of five, then review and save selected PNGs
+   to the folder selected when generation started. A folder's run history
+   shows each prompt, outcome, and links to saved images.
+5. Optionally select **Review with AI** on a generated image for feedback and
+   a suggested revised prompt. Use the suggestion to load it into the folder
+   workspace, where you can edit it before generating again. In Settings, you
+   can switch from on-demand review to automatic review of every generated
+   image. Reviews are saved in the run history; they do not automatically
+   generate new images.
+
+Generated results exist only in the current session until saved. Save any
+images you want to keep before generating again or closing the app.
+The size buttons add a target to the prompt, not the API's actual output
+dimensions. After review, you can optionally resize to that target with
+transparent padding; enlarging may reduce quality. The optional filename
+context is sent as prompt text and does not change saved filenames.
+
+If macOS reports a Keychain authentication error, unlock the **login**
+keychain in Keychain Access and allow Assets Builder access if prompted.
+The keychain password is usually your Mac login password, but it can be
+different. Restart the app and check Settings again. Do not enter your OpenAI
+API key into a macOS password prompt or share either password.
+
+## Language and appearance
+
+The desktop app and landing page support English, Mexican Spanish, Tagalog,
+Korean, Hindi, Simplified Chinese (Mandarin), and Japanese, with light and dark
+themes. Use the language and theme selectors to switch; each surface saves its
+own preferences locally. Desktop preferences are stored in SQLite, while the
+landing page uses browser storage.
+
+Translations were generated with a local AI model and have not been
+professionally reviewed. User-provided content is not translated. System
+dialogs and technical details from the operating system or API may remain in
+their original language.
+
+## Privacy and limitations
+
+Browsing and tagging work offline. Image UUIDs and paths, tags, favorites,
+folder path, saved prompts, run history, AI feedback, style guide, and gallery thumbnails are stored in
+`library.sqlite3` in the app's local data directory, **not encrypted by the app**.
+Each indexed path has a persistent UUID, including images without tags. The
+UUID is separate from the UUID used in generated filenames.
+
+The app does not automatically track or relink files moved or renamed outside
+it. A newly scanned path receives a new UUID, and its old tags and favorite
+status do not follow it. The original record remains at the old path; if a
+different file is placed there, it inherits that record's UUID and details.
+Close the app and back up the data directory separately from your images.
+The API key is stored in the operating system's credential store; the app never
+includes a shared key. Linux requires a working Secret Service.
+
+On first launch, settings and image details from the previous `library.json`
+are imported into SQLite in one transaction. The original JSON is left in
+place as a backup; later changes are saved only to SQLite. Existing SQLite
+libraries are upgraded transactionally, preserving settings, image details
+(including records for missing files), and cached thumbnails. Close older app
+versions before upgrading and do not use them against the same library.
+
+When you generate, the prompt, size and filename context (if supplied), and
+saved style guide are sent to OpenAI using
+the `gpt-image-2.5-flare` model. API usage is billed separately and model access
+or organization verification may be required. The app does not upload existing
+library images. Review the [OpenAI API documentation](https://developers.openai.com/api/docs/guides/image-generation)
+and your provider settings before use.
+
+AI review sends the generated image and its original prompt to OpenAI using
+`gpt-6-luna`. Each review is an additional billable API call; automatic
+review makes one call per generated image. Feedback can be mistaken and should
+be reviewed by the user. Review is off until explicitly requested, unless
+automatic review is enabled in Settings.
+
+The gallery loads thumbnails in pages and caches them in SQLite. The cache can
+grow as more images and folders are viewed. Images are rescanned when the
+library is refreshed; search and sorting run on the loaded list, so very large
+libraries can still take time. Symlinks are not followed. Tags and favorites
+are local to this app, not embedded in image files. The app does not provide
+scheduling, AI tagging, synchronization, image editing, or publishing.
+
+## Develop
+
+```sh
+npm test
+cargo test --manifest-path src-tauri/Cargo.toml
+cargo fmt --manifest-path src-tauri/Cargo.toml -- --check
+```
+
+After editing the message catalogs, run `npm run build:catalog` to validate and
+regenerate the copies bundled with the desktop app and landing page.
+
+Open `site/index.html` to preview the landing page. It is a static website, not
+the desktop app.
+
+## License
+
+MIT; see [LICENSE](LICENSE).
